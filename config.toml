@@ -1,0 +1,18 @@
+# Defaults for new jobs. All paths are relative to this repository.
+minutes = 60
+resolution = "1280x720"
+fps = 24
+style = "Accessible documentary"
+voice = "ljspeech"
+visual = "Editorial"
+automation = "Automatic"
+writer = "ollama"
+model = "auto"
+wpm = 156
+attempts = 2
+publishing = "private"
+# These endpoints must be local.
+ollama = "http://127.0.0.1:11434"
+diffusion = "http://127.0.0.1:7860"
+# Identify your client per Wikimedia policy. Add a contact address for heavy use.
+user_agent = "LocalDocumentaryStudio/1.0 (https://github.com/eta2193/Youtube-Workflow)"

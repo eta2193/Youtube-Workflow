@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fieldnotes · Video studio</title>
+  <link rel="stylesheet" href="/static/style.css">
+  {% if busy %}<meta http-equiv="refresh" content="4">{% endif %}
+</head>
+<body>
+<header><nav><a href="/" class="brand"><span class="icon">▶</span> Fieldnotes</a><span>Local video studio</span></nav></header>
+<main>{% block content %}{% endblock %}</main>
+</body>
+</html>

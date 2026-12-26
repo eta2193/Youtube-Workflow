@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+<a href="/">← All productions</a>
+<h1>{{config.topic}}</h1>
+<p>{{config.minutes}} min · {{config.resolution}} · {{config.voice}} · {{name}}</p>
+<div class="layout">
+<section class="panel">
+{% if state.status == 'complete' and not busy %}
+<video controls preload="metadata" src="/jobs/{{name}}/final.mp4"></video>
+<p><a download href="/jobs/{{name}}/final.mp4">Save MP4</a> · <a href="/jobs/{{name}}/subtitles.srt">Subtitles</a> · <a href="/jobs/{{name}}/metadata.json">Metadata</a> · <a href="/jobs/{{name}}/quality.json">Checks</a></p>
+<div class="grid">{% for i in [1,2] %}<a download href="/jobs/{{name}}/thumbnail-{{i}}.jpg"><img src="/jobs/{{name}}/thumbnail-{{i}}.jpg" alt="Thumbnail {{i}}"></a>{% endfor %}</div>
+{% else %}
+<h2>{{"Queued" if busy and state.status != "running" else state.status|capitalize}}</h2>
+<progress value="{{state.done|length}}" max="{{stages|length}}"></progress>
+{% if error or state.error %}<p class="error">{{error or state.error}}</p>{% endif %}
+{% if state.status == 'review' %}<p>Check the script and its sources. You can edit the job’s script.json before approval.</p>{% endif %}
+{% for line in log %}<p class="log">{{line}}</p>{% endfor %}
+{% endif %}
+<p><code>{{folder}}</code></p>
+</section>
+<aside>
+<h2>Production stages</h2>
+{% for stage in stages %}<div class="step">{{'✓' if stage in state.done else '•'}} &nbsp;{{stage|capitalize}}
+{% if stage in state.done and stage in ['script','research','assets'] %}<a href="/jobs/{{name}}/{{stage}}.json" target="_blank">View</a>{% endif %}</div>{% endfor %}
+{% if not busy %}<form action="/jobs/{{name}}" method="post">
+<input type="hidden" name="token" value="{{token}}">
+<label>Restart point<select name="retry"><option value="">Last checkpoint</option>
+{% for stage in stages[:state.done|length+1] %}<option>{{stage}}</option>{% endfor %}</select></label>
+{% if state.status=="review" %}<button name="approve" value="yes">Approve script and continue</button>{% else %}<button>Resume or retry</button>{% endif %}
+</form>{% endif %}
+</aside>
+</div>
+{% endblock %}

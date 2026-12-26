@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="layout">
+<section>
+<h1>New documentary</h1>
+<form method="post" action="/create" class="panel grid">
+<input type="hidden" name="token" value="{{token}}">
+<label class="wide">Topic or prompt
+<textarea name="topic" maxlength="500" required placeholder="What shapes the tides along a coastline?" rows="3"></textarea></label>
+<label>Duration in minutes<input name="minutes" type="number" min="1" max="90" value="{{config.minutes}}" required></label>
+<label>Content style<input name="style" value="{{config.style}}" maxlength="100" required></label>
+<label class="wide">Research source<select name="source"><option value="">Search English Wikipedia</option>
+{% for source in sources %}<option>{{source}}</option>{% endfor %}</select></label>
+<label>Script<select name="writer"><option value="ollama">Write with Ollama</option><option value="extract" {% if config.writer=="extract" %}selected{% endif %}>Read source in order</option></select></label>
+{% for field,label,options in [('voice','Narrator',voices),('visual','Visual style',['Editorial','Print','Diffusion']),('resolution','Resolution',sizes),('automation','Automation',['Automatic','Review script'])] %}
+<label>{{label}}<select name="{{field}}">{% for value in options %}<option {% if value==config[field] %}selected{% endif %}>{{value}}</option>{% endfor %}</select></label>
+{% endfor %}
+<button type="submit">Create video →</button>
+</form>
+</section>
+<aside>
+<h2>Try a short film</h2>
+<article class="panel">
+<img src="/cover" alt="Why the Moon changes shape">
+<p>Two minutes of narration from the included script. The first run downloads a voice.</p>
+<button id="demo" type="button" class="secondary">Load example</button>
+</article>
+<h2>Local setup</h2>
+<p>{{machine.available_gib}} GiB available · {{machine.disk_free_gib}} GiB free disk</p>
+<p>Ollama model <strong>{{machine.model if config.model == "auto" else config.model}}</strong></p>
+<p>Place text files in <code>sources/</code> and credited visuals in <code>library/</code>, then reload.</p>
+</aside></div>
+{% if jobs %}<h2>Productions</h2>
+{% for name,c,s in jobs %}<a class="row" href="/jobs/{{name}}"><strong>{{c.topic}}</strong><span>{{c.minutes}} min · {{s.status}}</span></a>{% endfor %}{% endif %}
+<script>
+document.querySelector('#demo').onclick = () => {
+  const fields = document.forms[0].elements;
+  const example = {topic:'Why the Moon changes shape', source:'examples/moon.txt', minutes:2,
+    writer:'extract', voice:'ljspeech', visual:'Editorial', resolution:'1280x720', automation:'Automatic'};
+  for (const [name, value] of Object.entries(example)) fields[name].value = value;
+  fields.topic.focus();
+};
+</script>
+{% endblock %}

@@ -9,7 +9,7 @@ def create(folder, config, research, scenes):
     topic = config["topic"].replace("<", "").replace(">", "").strip()
     titles = [
         topic[:100],
-        ("A closer look at " + topic)[:100],
+        ("Inside the story | " + topic)[:100],
         (topic[:70] + " | " + scenes[0]["title"][:25]),
     ]
     chapters = []
@@ -28,7 +28,38 @@ def create(folder, config, research, scenes):
     )
     if "CC BY-SA" in text:
         text += "\nAdapted under CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/"
-    words = Counter(term for s in scenes for term in sorted(terms(s["text"])) if len(term) <= 24)
+    stop = {
+        "your",
+        "they",
+        "them",
+        "where",
+        "there",
+        "when",
+        "because",
+        "about",
+        "than",
+        "other",
+        "some",
+        "only",
+        "most",
+        "more",
+        "what",
+        "could",
+        "such",
+        "each",
+        "will",
+        "were",
+        "does",
+        "that",
+        "have",
+        "with",
+        "this",
+        "just",
+        "also",
+        "their",
+    }
+    words = Counter(term for s in scenes for term in sorted(terms(s["text"]) - stop) if len(term) <= 24)
+    words.update({term: len(scenes) for term in sorted(terms(topic) - stop) if len(term) <= 24})
     data = {
         "titles": titles,
         "description": text,

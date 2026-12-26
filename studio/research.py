@@ -3,7 +3,7 @@ import time
 
 import requests
 
-from .common import ROOT
+from .common import ROOT, read
 from .storyboard import split
 
 
@@ -54,7 +54,14 @@ def local(source):
     for p in paths:
         if p.suffix.lower() != ".txt":
             raise ValueError("Use UTF-8 .txt sources")
-        yield p.stem, p.read_text(encoding="utf-8-sig"), p.name, "User-supplied, check rights"
+        sidecar = p.with_suffix(".txt.json")
+        credit = read(sidecar) if sidecar.exists() else {}
+        yield (
+            credit.get("title", p.stem),
+            p.read_text(encoding="utf-8-sig"),
+            credit.get("source", p.name),
+            credit.get("license", "User-supplied, check rights"),
+        )
 
 
 def research(config, log):

@@ -5,7 +5,8 @@ import wave
 
 from .assets import VIDEOS
 from .common import ROOT, command
-from .narration import RATE, inspect_audio
+from .narration import inspect_audio
+from .voices import SAMPLE_RATES
 
 
 def stamp(t):
@@ -124,13 +125,14 @@ def render(folder, config, scenes, log):
     captions_path = folder / "subtitles.srt"
     captions_path.write_text(captions(scenes), encoding="utf-8")
     duration = config["minutes"] * 60
-    tempo = sum(s["samples"] for s in scenes) / RATE / duration
+    rate = SAMPLE_RATES[config["voice"]]
+    tempo = sum(s["samples"] for s in scenes) / rate / duration
     wav = folder / "speech.wav"
     with wave.open(str(wav), "wb") as out:
-        out.setparams((1, 2, RATE, 0, "NONE", ""))
+        out.setparams((1, 2, rate, 0, "NONE", ""))
         for scene in scenes:
             path = folder / scene["audio"]
-            if inspect_audio(path) != scene["samples"]:
+            if inspect_audio(path, rate) != scene["samples"]:
                 raise ValueError("Speech length changed. Retry narration.")
             with wave.open(str(path)) as source:
                 out.writeframesraw(source.readframes(scene["samples"]))

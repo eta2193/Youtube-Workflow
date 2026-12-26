@@ -59,9 +59,7 @@ def main():
                 source="examples/moon.txt",
                 visual="Editorial",
                 automation="Automatic",
-                voice="ljspeech",
                 resolution="1280x720",
-                wpm=175,
             )
         else:
             config.update(

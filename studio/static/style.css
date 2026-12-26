@@ -26,7 +26,7 @@ button:hover { background:#083f30 }
 .secondary:hover { background:#cee6c6 }
 p { color:#485d56; overflow-wrap:anywhere }
 article p { font-size:15px }
-video,img,progress { display:block; width:100%; border-radius:9px; accent-color:#155540 }
+audio,video,img,progress { display:block; width:100%; border-radius:9px; accent-color:#155540 }
 .row, .step { padding:14px 0; border-bottom:1px solid #d8ddd4; text-decoration:none }
 .row strong { overflow-wrap:anywhere }
 .row span { white-space:nowrap }

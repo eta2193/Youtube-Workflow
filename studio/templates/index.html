@@ -13,7 +13,7 @@
 {% for source in sources %}<option>{{source}}</option>{% endfor %}</select></label>
 <label>Script<select name="writer"><option value="ollama">Write with Ollama</option><option value="extract" {% if config.writer=="extract" %}selected{% endif %}>Read source in order</option></select></label>
 {% for field,label,options in [('voice','Narrator',voices),('visual','Visual style',['Editorial','Print','Diffusion']),('resolution','Resolution',sizes),('automation','Automation',['Automatic','Review script'])] %}
-<label>{{label}}<select name="{{field}}">{% for value in options %}<option {% if value==config[field] %}selected{% endif %}>{{value}}</option>{% endfor %}</select></label>
+<label>{{label}}<select name="{{field}}">{% for value in options %}<option value="{{value}}"{% if value==config[field] %} selected{% endif %}>{{"Atlas" if value=="atlas" else value}}</option>{% endfor %}</select></label>
 {% endfor %}
 <button type="submit">Create video →</button>
 </form>
@@ -25,6 +25,9 @@
 <p>Two minutes of narration from the included script. The first run downloads a voice.</p>
 <button id="demo" type="button" class="secondary">Load example</button>
 </article>
+<h2>Listen to Atlas</h2>
+<audio controls preload="none" aria-label="Atlas narration preview" src="/static/atlas.mp3"></audio>
+<p>Atlas uses a 4.5 GB model. Narration can take several minutes per scene on a CPU.</p>
 <h2>Local setup</h2>
 <p>{{machine.available_gib}} GiB available · {{machine.disk_free_gib}} GiB free disk</p>
 <p>Ollama model <strong>{{machine.model if config.model == "auto" else config.model}}</strong></p>
@@ -36,7 +39,7 @@
 document.querySelector('#demo').onclick = () => {
   const fields = document.forms[0].elements;
   const example = {topic:'Why the Moon changes shape', source:'examples/moon.txt', minutes:2,
-    writer:'extract', voice:'ljspeech', visual:'Editorial', resolution:'1280x720', automation:'Automatic'};
+    writer:'extract', visual:'Editorial', resolution:'1280x720', automation:'Automatic'};
   for (const [name, value] of Object.entries(example)) fields[name].value = value;
   fields.topic.focus();
 };

@@ -3,12 +3,12 @@ minutes = 60
 resolution = "1280x720"
 fps = 24
 style = "Accessible documentary"
-voice = "ljspeech"
+voice = "atlas"
 visual = "Editorial"
 automation = "Automatic"
 writer = "ollama"
 model = "auto"
-wpm = 175
+wpm = 155
 attempts = 2
 publishing = "private"
 # These endpoints must be local.

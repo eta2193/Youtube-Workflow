@@ -6,6 +6,7 @@ from collections import Counter
 from .common import ROOT, save
 from .narration import inspect_audio
 from .render import captions, probe
+from .voices import SAMPLE_RATES
 
 
 def digest(path):
@@ -35,7 +36,7 @@ def inspect_scenes(folder, config, scenes):
         spoken.add(line)
         wav = folder / scene["audio"]
         key = digest(wav)
-        if inspect_audio(wav) != scene["samples"] or key in audio:
+        if inspect_audio(wav, SAMPLE_RATES[config["voice"]]) != scene["samples"] or key in audio:
             raise ValueError(f"Changed or duplicated audio at scene {i + 1}")
         audio.add(key)
         path = ROOT / scene["asset"]

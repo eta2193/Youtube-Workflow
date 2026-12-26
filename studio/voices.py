@@ -7,13 +7,21 @@ import requests
 from filelock import FileLock
 
 MODELS = Path(__file__).resolve().parents[1] / "models"
-VOICES = {
+PIPER = {
     "ljspeech": "3dfb4b759d8be032a4903a9538d128b0fda2a06ab1de6cbc2d93a97e2dd83dba",
     "lessac": "9e3febfacf0abf4270172d2958bcec246032b7e88efc2720840cc80c93de334e",
 }
+SAMPLE_RATES = {"atlas": 24000, **dict.fromkeys(PIPER, 22050)}
+VOICES = tuple(SAMPLE_RATES)
 
 
 def install(name):
+    if name == "atlas":
+        from .atlas import install_model
+
+        return install_model(MODELS)
+    if name not in PIPER:
+        raise ValueError(f"Unknown voice: {name}")
     folder = f"vits-piper-en_US-{name}-medium"
     dest = MODELS / folder
     MODELS.mkdir(exist_ok=True)
@@ -29,7 +37,7 @@ def install(name):
                     for block in response.iter_content(1024 * 1024):
                         out.write(block)
             with archive.open("rb") as f:
-                if hashlib.file_digest(f, "sha256").hexdigest() != VOICES[name]:
+                if hashlib.file_digest(f, "sha256").hexdigest() != PIPER[name]:
                     raise ValueError("Voice checksum mismatch")
             with tarfile.open(archive) as tar:
                 tar.extractall(tmp, filter="data")
@@ -38,6 +46,11 @@ def install(name):
 
 
 def speaker(name):
+    if name == "atlas":
+        from .atlas import Atlas
+
+        return Atlas(install(name))
+
     import sherpa_onnx as s
 
     folder = install(name)

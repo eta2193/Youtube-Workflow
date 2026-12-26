@@ -1,6 +1,6 @@
 # Fieldnotes · Local documentary studio
 
-Produce a narrated MP4 from a topic or your own text. The default workflow searches English Wikipedia, asks Ollama for a cited outline and individual chapters, synthesizes English speech with Piper, and renders the video with FFmpeg. Use **Read source in order** to narrate existing material verbatim. Each job also produces subtitles, two thumbnail options, a description, suggested titles, tags, chapter times and an asset ledger.
+Produce a narrated MP4 from a topic or your own text. The default workflow searches English Wikipedia, asks Ollama for a cited outline and individual chapters, narrates in English with Atlas using Qwen3-TTS, and renders the video with FFmpeg. Use **Read source in order** to narrate existing material verbatim. Each job also produces subtitles, two thumbnail options, a description, suggested titles, tags, chapter times and an asset ledger.
 
 The studio runs on your computer. There are no paid AI APIs or subscriptions. Internet access is used for initial installation, optional online research and explicitly requested YouTube uploads. Wikipedia receives the search terms. For private projects, use local text files.
 
@@ -23,7 +23,7 @@ The site listens on the local machine at port 8765. It supports one active rende
 
 ### Run just the demo or use your own script
 
-With Python and FFmpeg installed, the following works independently of Ollama. The first run downloads the voice from the sherpa-onnx GitHub release. Later runs with local sources and cached voices work offline.
+With Python and FFmpeg installed, the following works independently of Ollama. The first run downloads the Atlas speech model from Hugging Face. Later runs with local sources and cached voices work offline.
 
 ```powershell
 py -3.12 -m venv .venv
@@ -33,6 +33,23 @@ py -3.12 -m venv .venv
 ```
 
 On Linux use `python3 -m venv .venv` and substitute `.venv/bin/python` for the Windows executable. Run all commands in the repository root. The equivalent to setup after Python dependencies are installed is `python -m studio setup`. Start the app with `python -m studio ui`.
+
+### Narration with Atlas
+
+New jobs and the Moon demo default to **Atlas**. [Listen to the narration preview](studio/static/atlas.mp3) or use the player on the studio home page. After updating an existing Windows checkout, run **setup.cmd** once to install the new Python dependencies and speech model. Saved jobs retain their own narrator and timings.
+
+The [original Atlas audition](studio/atlas.wav) is a synthetic voice created with Qwen3-TTS VoiceDesign. Each job encodes that same take and its transcript once, then uses Qwen3-TTS Base to speak new lines locally. A light filter reduces airy high-frequency noise, especially during quiet passages. It preserves the timing of each take. Delivery varies slightly across generations. Speech is cached at 24 kHz per scene, so retrying a render reuses the same takes.
+
+- Allow about 4.5 GB for the speech model in `models/`, plus PyTorch, the separate Ollama model and output files. The installer pins the model revision and verifies both weight files. No account or API key is required.
+- CPU synthesis can take several minutes per short scene. Try a short job before starting an hour-long production. With CUDA-enabled PyTorch and at least 6 GiB free on the first CUDA device, the studio selects GPU synthesis automatically. For other systems it uses the CPU. The optional FlashAttention and SoX command-line tools are unnecessary for this workflow.
+- For lightweight CPU runs choose `ljspeech` or `lessac` in Narrator, or set `voice` in `config.toml` before setup. Those Piper voices use 22.05 kHz and download from sherpa-onnx. If switching back to Piper, the previous script budget was 175 words per minute.
+
+For a Windows NVIDIA system supported by the [PyTorch 2.6 CUDA 12.4 build](https://pytorch.org/get-started/previous-versions/#v260), close the studio and run the following from the project folder after setup. The check should report `True` before restarting. A CPU-only installation still works.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install torch==2.6.0+cu124 torchaudio==2.6.0+cu124 --index-url https://download.pytorch.org/whl/cu124
+.\.venv\Scripts\python.exe -c "import torch; print(torch.cuda.is_available())"
+```
 
 ### Command line
 
@@ -61,7 +78,7 @@ Edit [config.toml](config.toml) for new projects. Each job snapshots these setti
 
 When creating a job the studio can reuse a smaller installed variant. Ollama manages CPU and GPU placement. These rules estimate capacity. Small models can struggle with long outlines and citation accuracy. Set `model` to a local Ollama tag with structured output support to override the choice. Reload the model with `ollama pull TAG` if it is missing. A GPU is optional for narration, graphic cards and encoding.
 
-The studio targets 175 words per minute by default. Adjust `wpm` for your material or narrator. An hour at the default calls for about 10,500 words. Ninety minutes calls for about 15,750. It measures each WAV, uses a cumulative frame clock to avoid rounding drift, and applies pitch-preserving tempo correction in the range 0.75–1.30. Automatic Ollama jobs can rewrite once using a calibrated word budget. Review jobs and verbatim scripts report a suggested adjustment when speech falls outside that range.
+The studio targets 155 words per minute by default. Adjust `wpm` for your material or narrator. An hour at the default calls for about 9,300 words. Ninety minutes calls for about 13,950. It measures each WAV, uses a cumulative frame clock to avoid rounding drift, and applies pitch-preserving tempo correction in the range 0.75–1.30. Automatic Ollama jobs can rewrite once using a calibrated word budget. Review jobs and verbatim scripts report a suggested adjustment when speech falls outside that range.
 
 ## Sources and visual assets
 
@@ -88,7 +105,7 @@ For local AI images, run AUTOMATIC1111 Stable Diffusion WebUI with `--api` on lo
 | research | Text or English Wikipedia → source records and numbered evidence in research.json |
 | script | Ollama outline and per-chapter files or verbatim reading → script.json |
 | storyboard | Passages → short scenes, prompts, cuts, fades and camera movements |
-| narration | Piper via sherpa-onnx → cached WAVs and measured timings in narration.json |
+| narration | Atlas via Qwen3-TTS or Piper via sherpa-onnx → cached WAVs and measured timings in narration.json |
 | assets | Library matching, generated graphics or local diffusion → assets.json |
 | render | H.264 scene files, AAC speech normalized toward −16 LUFS, embedded English timed text and subtitles.srt → final.mp4 |
 | quality | Input checks, FFprobe stream and timing checks, full decode, black and silence detection → quality.json |
@@ -120,6 +137,7 @@ These commands are alternatives. A successful upload writes `upload.json`. Inter
 ## Components and licenses
 
 - Ollama is MIT licensed. The selected Qwen2.5 0.5B, 1.5B and 7B instruct models use Apache 2.0. Check the model card when swapping weights. [Ollama](https://github.com/ollama/ollama) · [Qwen2.5](https://github.com/QwenLM/Qwen2.5)
+- [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS), the [Base checkpoint](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) and the [VoiceDesign checkpoint](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) use Apache 2.0. Only Base is needed at runtime.
 - sherpa-onnx is Apache 2.0. Piper voices and bundled phonemizer data have separate terms. The LJSpeech model card identifies a public-domain training dataset. Lessac links to separate dataset terms. Review each downloaded `models/*/MODEL_CARD` and applicable distribution terms before commercial use. [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) · [voice releases](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models)
 - FFmpeg licensing depends on build options. Builds with libx264 require GPL support. The application invokes locally installed executables. [FFmpeg license](https://ffmpeg.org/legal.html)
 - Optional AUTOMATIC1111 is AGPL-3.0. The Google API Python client is Apache 2.0. [WebUI](https://github.com/AUTOMATIC1111/stable-diffusion-webui) · [Google client](https://github.com/googleapis/google-api-python-client)
@@ -128,7 +146,9 @@ Keep private files outside Git. The repository ignores model weights, working di
 
 ## Verification
 
-The development run used Debian x64, Python 3.12, four CPU cores of quota and FFmpeg 7.1. Each of these MP4s passed full decoding, timing, silence, scene and subtitle checks.
+Atlas was tested locally on a Linux CPU with two new passages. One was rendered as an eight-second 1280 × 720 MP4 at 60 fps. All 480 frames, the audio and the subtitles passed validation. Long-form Atlas synthesis and CUDA performance have not been tested.
+
+The development run used Debian x64, Python 3.12, four CPU cores of quota and FFmpeg 7.1. The MP4s below used Piper and passed full decoding, timing, silence, scene and subtitle checks.
 
 | Duration | Resolution | Frames per second | Scenes | Input |
 | --- | --- | --- | --- | --- |

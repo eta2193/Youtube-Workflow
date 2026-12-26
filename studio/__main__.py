@@ -1,8 +1,7 @@
 import argparse
 import json
-from pathlib import Path
 
-from .common import defaults, doctor, RESOLUTIONS
+from .common import RESOLUTIONS, defaults, doctor
 from .voices import VOICES
 from .workflow import STAGES, create, job, run
 
@@ -11,6 +10,7 @@ def main():
     parser = argparse.ArgumentParser(description="Local Documentary Studio")
     commands = parser.add_subparsers(dest="command")
     commands.add_parser("doctor")
+    commands.add_parser("setup")
     commands.add_parser("ui")
     commands.add_parser("demo")
     make = commands.add_parser("make")
@@ -35,23 +35,38 @@ def main():
     args = parser.parse_args()
     if args.command in (None, "ui"):
         from .web import start
+
         start()
+    elif args.command == "setup":
+        from .setup import prepare
+
+        prepare()
     elif args.command == "doctor":
         print(json.dumps(doctor(), indent=2))
     elif args.command == "resume":
         run(job(args.job), args.from_stage, args.approve)
     elif args.command == "upload":
         from .publishing import upload
+
         print(upload(job(args.job), args.visibility, args.approve_public))
     else:
         config = defaults()
         if args.command == "demo":
-            config.update(topic="Why the Moon changes shape", writer="extract", minutes=2,
-                          source="examples/moon.txt", visual="Editorial", automation="Automatic",
-                          voice="ljspeech", resolution="1280x720", wpm=156)
+            config.update(
+                topic="Why the Moon changes shape",
+                writer="extract",
+                minutes=2,
+                source="examples/moon.txt",
+                visual="Editorial",
+                automation="Automatic",
+                voice="ljspeech",
+                resolution="1280x720",
+                wpm=175,
+            )
         else:
-            config.update({k:v for k,v in vars(args).items()
-                           if v is not None and k not in ("command", "review")})
+            config.update(
+                {k: v for k, v in vars(args).items() if v is not None and k not in ("command", "review")}
+            )
             if args.review:
                 config["automation"] = "Review script"
         folder = create(config)

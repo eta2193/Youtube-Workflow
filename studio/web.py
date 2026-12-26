@@ -4,11 +4,11 @@ import threading
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 
-from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, url_for
+from flask import Flask, abort, redirect, render_template, request, send_file, url_for
 from waitress import serve
 
 from .assets import artwork
-from .common import JOBS, ROOT, RESOLUTIONS, defaults, hardware, read
+from .common import JOBS, RESOLUTIONS, ROOT, defaults, hardware, read
 from .voices import VOICES
 from .workflow import STAGES, create, job, run
 
@@ -18,13 +18,25 @@ token = secrets.token_urlsafe()
 pool = ThreadPoolExecutor(max_workers=1)
 active = {}
 lock = threading.Lock()
-FILES = {"final.mp4", "subtitles.srt", "metadata.json", "quality.json", "script.json",
-         "assets.json", "research.json", "thumbnail-1.jpg", "thumbnail-2.jpg"}
+FILES = {
+    "final.mp4",
+    "subtitles.srt",
+    "metadata.json",
+    "quality.json",
+    "script.json",
+    "assets.json",
+    "research.json",
+    "thumbnail-1.jpg",
+    "thumbnail-2.jpg",
+}
 
 
 def sources():
-    return ["examples/moon.txt"] + [p.relative_to(ROOT).as_posix()
-        for p in sorted((ROOT / "sources").glob("*")) if p.suffix == ".txt" or p.is_dir()]
+    return ["examples/moon.txt"] + [
+        p.relative_to(ROOT).as_posix()
+        for p in sorted((ROOT / "sources").glob("*"))
+        if p.suffix == ".txt" or p.is_dir()
+    ]
 
 
 def submit(folder, **kwargs):
@@ -51,15 +63,26 @@ def secure(response):
 @app.get("/")
 def index():
     jobs = sorted((p.parent for p in JOBS.glob("*/state.json")), reverse=True)
-    return render_template("index.html", config=defaults(), token=token, voices=VOICES,
-        sizes=RESOLUTIONS, machine=hardware(), sources=sources(),
-        jobs=[(p.name, read(p / "config.json"), read(p / "state.json")) for p in jobs])
+    return render_template(
+        "index.html",
+        config=defaults(),
+        token=token,
+        voices=VOICES,
+        sizes=RESOLUTIONS,
+        machine=hardware(),
+        sources=sources(),
+        jobs=[(p.name, read(p / "config.json"), read(p / "state.json")) for p in jobs],
+    )
 
 
 @app.get("/cover")
 def cover():
-    image = artwork({"topic": "Why the Moon changes shape", "visual": "Editorial"},
-                     {"text": "moon", "title": "Borrowed light"}, 1, True)
+    image = artwork(
+        {"topic": "Why the Moon changes shape", "visual": "Editorial"},
+        {"text": "moon", "title": "Borrowed light"},
+        1,
+        True,
+    )
     out = io.BytesIO()
     image.save(out, "JPEG", quality=90)
     out.seek(0)
@@ -100,9 +123,18 @@ def detail(name):
     error = str(future.exception()) if future and future.done() and future.exception() else None
     state = read(folder / "state.json")
     log = folder / "execution.log"
-    return render_template("detail.html", name=name, config=read(folder / "config.json"),
-        state=state, stages=STAGES, token=token, busy=busy, error=error, folder=folder,
-        log=log.read_text(encoding="utf-8").splitlines()[-6:] if log.exists() else [])
+    return render_template(
+        "detail.html",
+        name=name,
+        config=read(folder / "config.json"),
+        state=state,
+        stages=STAGES,
+        token=token,
+        busy=busy,
+        error=error,
+        folder=folder,
+        log=log.read_text(encoding="utf-8").splitlines()[-6:] if log.exists() else [],
+    )
 
 
 @app.post("/jobs/<name>")

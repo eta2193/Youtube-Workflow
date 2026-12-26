@@ -1,4 +1,5 @@
 """Explicit, resumable YouTube upload with a per-job receipt."""
+
 import json
 import os
 from pathlib import Path
@@ -20,8 +21,9 @@ SERVICE = "LocalDocumentaryStudio"
 
 def youtube():
     backend = keyring.get_keyring()
-    if not backend.__class__.__module__.startswith(("keyring.backends.Windows",
-            "keyring.backends.macOS", "keyring.backends.SecretService")):
+    if not backend.__class__.__module__.startswith(
+        ("keyring.backends.Windows", "keyring.backends.macOS", "keyring.backends.SecretService")
+    ):
         raise RuntimeError("Configure Windows Credential Manager, Keychain or Secret Service")
     token = keyring.get_password(SERVICE, "youtube")
     credentials = Credentials.from_authorized_user_info(json.loads(token), SCOPES) if token else None
@@ -53,18 +55,34 @@ def upload(folder, visibility=None, approve_public=False):
         if len(data["description"].encode()) > 5000:
             raise ValueError("Shorten the description to 5000 bytes while preserving required credits")
         client = youtube()
-        body = dict(snippet=dict(title=data["titles"][0], description=data["description"],
-                                 tags=data["tags"], categoryId="27"),
-                    status=dict(privacyStatus=visibility))
-        request = client.videos().insert(part="snippet,status", body=body,
-            media_body=MediaFileUpload(str(video), mimetype="video/mp4", resumable=True,
-                                       chunksize=8*1024*1024))
+        body = {
+            "snippet": {
+                "title": data["titles"][0],
+                "description": data["description"],
+                "tags": data["tags"],
+                "categoryId": "27",
+            },
+            "status": {"privacyStatus": visibility},
+        }
+        request = client.videos().insert(
+            part="snippet,status",
+            body=body,
+            media_body=MediaFileUpload(
+                str(video), mimetype="video/mp4", resumable=True, chunksize=8 * 1024 * 1024
+            ),
+        )
         marker = folder / "uploading.json"
         save(marker, {"requested": visibility})
         response = None
         while response is None:
             _, response = request.next_chunk(num_retries=4)
-        save(folder / "upload.json", {"id": response["id"], "requested": visibility,
-             "actual": response.get("status", {}).get("privacyStatus")})
+        save(
+            folder / "upload.json",
+            {
+                "id": response["id"],
+                "requested": visibility,
+                "actual": response.get("status", {}).get("privacyStatus"),
+            },
+        )
         marker.unlink()
         return response["id"]

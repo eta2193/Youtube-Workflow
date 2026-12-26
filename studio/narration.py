@@ -1,10 +1,20 @@
 import hashlib
 import wave
+
 import numpy as np
 
 from .voices import speaker
 
 RATE = 22050
+
+
+class TimingError(ValueError):
+    def __init__(self, natural, seconds, wpm):
+        self.wpm = round(wpm * seconds / natural)
+        super().__init__(
+            f"Natural duration {natural:.1f}s vs {seconds}s. "
+            f"Adjust script length or set wpm near {self.wpm} and retry script."
+        )
 
 
 def inspect_audio(path):
@@ -36,7 +46,7 @@ def narrate(folder, config, scenes, log):
             result = tts.generate(scene["text"])
             audio = np.asarray(result.samples, dtype=np.float32)
             if result.sample_rate != RATE or not audio.size or np.std(audio) < 0.001:
-                raise ValueError(f"Failed speech synthesis for scene {i+1}")
+                raise ValueError(f"Failed speech synthesis for scene {i + 1}")
             audio = audio * (0.91 / np.abs(audio).max())
             tmp = path.with_suffix(".tmp")
             with wave.open(str(tmp), "wb") as out:
@@ -48,13 +58,11 @@ def narrate(folder, config, scenes, log):
         scene.update(audio=str(path.relative_to(folder)), samples=frames)
         total += frames
         if i % 10 == 0:
-            log(f"Speech {i+1}/{len(scenes)}")
+            log(f"Speech {i + 1}/{len(scenes)}")
     seconds = config["minutes"] * 60
     tempo = total / RATE / seconds
     if not 0.75 <= tempo <= 1.30:
-        suggested = round(config["wpm"] / tempo)
-        raise ValueError(f"Natural duration {total/RATE:.1f}s vs {seconds}s. "
-                         f"Adjust script length or set wpm near {suggested} and retry script.")
+        raise TimingError(total / RATE, seconds, config["wpm"])
     fps = config["fps"]
     elapsed = frame = 0
     for scene in scenes:
@@ -62,5 +70,5 @@ def narrate(folder, config, scenes, log):
         end = round(elapsed * seconds * fps / total)
         scene.update(start=frame / fps, frames=end - frame, end=end / fps)
         frame = end
-    log(f"Natural duration {total/RATE:.1f}s, tempo {tempo:.3f}")
+    log(f"Natural duration {total / RATE:.1f}s, tempo {tempo:.3f}")
     return scenes

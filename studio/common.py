@@ -29,7 +29,7 @@ def save(path, data):
 
 
 def command(*args):
-    result = subprocess.run(args, capture_output=True, encoding="utf-8", errors="replace")
+    result = subprocess.run(args, check=False, capture_output=True, encoding="utf-8", errors="replace")
     if result.returncode:
         raise RuntimeError(f"{args[0]} failed: {result.stderr[-1800:]}")
     return result.stdout.strip()
@@ -49,9 +49,33 @@ def hardware():
             pass
     ram = memory // 2**30
     size = "7b" if vram >= 7 or ram >= 14 else "1.5b" if ram >= 5 else "0.5b"
-    return dict(system=platform.platform(), cpu=os.cpu_count(), available_gib=ram,
-                nvidia_free_gib=vram, model="qwen2.5:" + size,
-                disk_free_gib=shutil.disk_usage(ROOT).free // 2**30)
+    return {
+        "system": platform.platform(),
+        "cpu": os.cpu_count(),
+        "available_gib": ram,
+        "nvidia_free_gib": vram,
+        "model": "qwen2.5:" + size,
+        "disk_free_gib": shutil.disk_usage(ROOT).free // 2**30,
+    }
+
+
+def installed_model(config):
+    """Prefer an already downloaded Qwen variant that fits today's free memory."""
+    import requests
+
+    proposed = hardware()["model"]
+    sizes = ["qwen2.5:7b", "qwen2.5:1.5b", "qwen2.5:0.5b"]
+    if config["writer"] == "ollama":
+        try:
+            response = requests.get(config["ollama"] + "/api/tags", timeout=3)
+            response.raise_for_status()
+            choices = {m["name"] for m in response.json()["models"]}
+            for model in sizes[sizes.index(proposed) :]:
+                if model in choices:
+                    return model
+        except (requests.RequestException, KeyError, ValueError):
+            pass
+    return proposed
 
 
 def doctor():

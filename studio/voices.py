@@ -2,8 +2,9 @@ import hashlib
 import tarfile
 import tempfile
 from pathlib import Path
-from filelock import FileLock
+
 import requests
+from filelock import FileLock
 
 MODELS = Path(__file__).resolve().parents[1] / "models"
 VOICES = {
@@ -38,6 +39,7 @@ def install(name):
 
 def speaker(name):
     import sherpa_onnx as s
+
     folder = install(name)
     vits = s.OfflineTtsVitsModelConfig(
         model=str(next(folder.glob("*.onnx"))),

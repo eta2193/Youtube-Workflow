@@ -1,5 +1,5 @@
 import re
-from pathlib import Path
+import time
 
 import requests
 
@@ -12,22 +12,36 @@ def wikipedia(config, log):
     session.headers["User-Agent"] = config["user_agent"]
 
     def query(**params):
-        response = session.get("https://en.wikipedia.org/w/api.php", timeout=40,
-                               params=dict(action="query", format="json", formatversion=2, **params))
+        response = session.get(
+            "https://en.wikipedia.org/w/api.php",
+            timeout=40,
+            params=dict(action="query", format="json", formatversion=2, **params),
+        )
         response.raise_for_status()
         data = response.json()
         if "error" in data:
             raise ValueError(data["error"]["info"])
         return data["query"]
 
-    hits = query(list="search", srsearch=config["topic"], srlimit=10)["search"]
+    topic = config["topic"]
+    if config["writer"] == "ollama" and len(topic.split()) > 5:
+        from .script import ask
+
+        topic = ask(
+            config,
+            f"Return a short English Wikipedia search query for: {topic}",
+            {"query": {"type": "string"}},
+        )["query"]
+    hits = query(list="search", srsearch=topic, srlimit=10)["search"]
     total = 0
     for hit in hits:
+        if total:
+            time.sleep(1)
         log("Reading " + hit["title"])
         page = query(pageids=hit["pageid"], prop="extracts|info", explaintext=1)["pages"][0]
         text = re.split(r"(?im)^== (?:See also|References|Notes|External links) ==", page["extract"])[0]
         text = re.sub(r"(?m)^=+ (.*?) =+$", r"# \1", text)
-        url = f'https://en.wikipedia.org/w/index.php?oldid={page["lastrevid"]}'
+        url = f"https://en.wikipedia.org/w/index.php?oldid={page['lastrevid']}"
         yield page["title"], text, url, "Wikipedia contributors, CC BY-SA 4.0"
         total += len(text.split())
         if total >= max(1600, 2 * config["minutes"] * config["wpm"]):
@@ -48,7 +62,7 @@ def research(config, log):
     sources, evidence = [], []
     seen = set()
     for title, text, url, license in docs:
-        sources.append(dict(title=title, url=url, license=license))
+        sources.append({"title": title, "url": url, "license": license})
         for part in re.split(r"(?m)(?=^# )", text):
             heading = title
             if part.startswith("# "):
@@ -57,8 +71,9 @@ def research(config, log):
                 if chunk in seen or len(chunk.split()) < 3:
                     continue
                 seen.add(chunk)
-                evidence.append(dict(id=len(evidence)+1, source=len(sources), title=heading,
-                                     text=chunk))
+                evidence.append(
+                    {"id": len(evidence) + 1, "source": len(sources), "title": heading, "text": chunk}
+                )
     if not evidence:
         raise ValueError("No usable material. Try a shorter topic or a local .txt source.")
-    return dict(sources=sources, evidence=evidence)
+    return {"sources": sources, "evidence": evidence}

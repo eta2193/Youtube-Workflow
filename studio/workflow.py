@@ -1,4 +1,3 @@
-import logging
 import re
 import time
 from datetime import datetime
@@ -7,7 +6,7 @@ from uuid import uuid4
 from filelock import FileLock
 
 from . import assets, metadata, narration, quality, render, research, script, storyboard
-from .common import JOBS, RESOLUTIONS, doctor, hardware, read, save
+from .common import JOBS, RESOLUTIONS, doctor, installed_model, read, save
 from .voices import VOICES
 
 STAGES = ("research", "script", "storyboard", "narration", "assets", "render", "quality", "metadata")
@@ -33,7 +32,7 @@ def create(config, name=None):
     c = dict(config)
     validate(c)
     if c["model"] == "auto":
-        c["model"] = hardware()["model"]
+        c["model"] = installed_model(c)
     name = name or datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid4().hex[:6]
     folder = job(name)
     folder.mkdir(parents=True)
@@ -51,6 +50,7 @@ def job(name):
 def execute(folder, c, stage, log):
     def load(key):
         return read(folder / (key + ".json"))
+
     if stage == "research":
         return research.research(c, log)
     if stage == "script":
@@ -62,11 +62,18 @@ def execute(folder, c, stage, log):
     if stage == "assets":
         return assets.assets(folder, c, load("narration"), log)
     if stage == "render":
-        render.render(folder, c, load("assets"), log)
+        scenes = load("assets")
+        quality.inspect_scenes(folder, c, scenes)
+        render.render(folder, c, scenes, log)
         return {"file": "final.mp4"}
     if stage == "quality":
         return quality.check(folder, c, load("assets"), log)
     return metadata.create(folder, c, load("research"), load("assets"))
+
+
+def clear_chapters(folder):
+    for path in [folder / "outline.json", *folder.glob("chapter-*.json")]:
+        path.unlink(missing_ok=True)
 
 
 def run(folder, retry=None, approve=False, notify=print):
@@ -75,6 +82,7 @@ def run(folder, retry=None, approve=False, notify=print):
         state = read(state_path)
         config = read(folder / "config.json")
         validate(config)
+
         def log(message):
             with (folder / "execution.log").open("a", encoding="utf-8") as f:
                 print(datetime.now().isoformat(timespec="seconds"), message, file=f)
@@ -87,39 +95,58 @@ def run(folder, retry=None, approve=False, notify=print):
             state.update(done=state["done"][:index], status="retry")
             save(state_path, state)
             if index <= STAGES.index("script"):
-                for path in [folder / "outline.json", *folder.glob("chapter-*.json")]:
-                    path.unlink(missing_ok=True)
-            if index <= STAGES.index("render"):
+                state.pop("retimed", None)
+                clear_chapters(folder)
+            if retry == "render":
                 for path in (folder / "parts").glob("*.mp4"):
                     path.unlink()
-        if len(state["done"]) == len(STAGES):
-            log("Already complete")
-            return
-        log(str(doctor()))
-        for stage in STAGES[len(state["done"]):]:
-            if stage == "storyboard" and config["automation"] == "Review script" and not approve:
-                state.update(status="review", stage=stage)
-                save(state_path, state)
-                log(f"Review {folder / 'script.json'} and approve to continue.")
-                return
-            for attempt in range(1, config["attempts"]+1):
-                state.update(status="running", stage=stage, attempt=attempt)
-                state.pop("error", None)
-                save(state_path, state)
-                log(f"{stage} (attempt {attempt})")
-                try:
-                    result = execute(folder, config, stage, log)
-                    save(folder / f"{stage}.json", result)
-                    break
-                except Exception as exc:
-                    log(f"{type(exc).__name__}: {exc}")
-                    if attempt == config["attempts"]:
-                        state.update(status="failed", error=str(exc))
-                        save(state_path, state)
-                        raise
-                    time.sleep(attempt)
-            state["done"].append(stage)
-            if stage == STAGES[-1]:
-                state.update(status="complete")
+        return continue_job(folder, config, state, state_path, approve, log)
+
+
+def continue_job(folder, config, state, state_path, approve, log):
+    if len(state["done"]) == len(STAGES):
+        log("Already complete")
+        return
+    log(str(doctor()))
+    while len(state["done"]) < len(STAGES):
+        stage = STAGES[len(state["done"])]
+        if stage == "storyboard" and config["automation"] == "Review script" and not approve:
+            state.update(status="review", stage=stage)
             save(state_path, state)
-        log(f"Complete: {folder / 'final.mp4'}")
+            log(f"Review {folder / 'script.json'} and approve to continue.")
+            return
+        for attempt in range(1, config["attempts"] + 1):
+            state.update(status="running", stage=stage, attempt=attempt)
+            state.pop("error", None)
+            save(state_path, state)
+            log(f"{stage} (attempt {attempt})")
+            try:
+                result = execute(folder, config, stage, log)
+                save(folder / f"{stage}.json", result)
+                done = [*state["done"], stage]
+                status = "complete" if stage == STAGES[-1] else "running"
+                save(state_path, state | {"done": done, "status": status})
+                state.update(done=done, status=status)
+                break
+            except Exception as exc:
+                log(f"{type(exc).__name__}: {exc}")
+                if (
+                    isinstance(exc, narration.TimingError)
+                    and config["writer"] == "ollama"
+                    and config["automation"] == "Automatic"
+                    and not state.get("retimed")
+                    and 100 <= exc.wpm <= 240
+                ):
+                    log(f"Rewriting once at {exc.wpm} wpm based on measured speech")
+                    state.update(done=["research"], retimed=True, stage="script")
+                    save(state_path, state)
+                    config["wpm"] = exc.wpm
+                    save(folder / "config.json", config)
+                    clear_chapters(folder)
+                    break
+                if attempt == config["attempts"]:
+                    state.update(status="failed", error=str(exc))
+                    save(state_path, state)
+                    raise
+                time.sleep(attempt)
+    log(f"Complete: {folder / 'final.mp4'}")

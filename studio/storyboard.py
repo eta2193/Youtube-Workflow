@@ -2,7 +2,7 @@ import re
 
 
 def sentences(text):
-    return [s.strip() for s in re.split(r'(?<=[.!?])\s+', " ".join(text.split())) if s.strip()]
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+", " ".join(text.split())) if s.strip()]
 
 
 def split(text, limit):
@@ -24,13 +24,18 @@ def storyboard(config, chapters):
     for i, chapter in enumerate(chapters):
         for passage in chapter["passages"]:
             for line in split(passage["text"], 38):
-                scenes.append(dict(
-                    chapter=i, title=chapter["title"], text=line, sources=passage["sources"],
-                    prompt=f'{config["style"]}, {config["topic"]}, {chapter["title"]}. '
-                           f'{line} Wide editorial photograph, cinematic light, no lettering.',
-                    transition="fade" if not scenes or scenes[-1]["chapter"] != i else "cut",
-                    motion="push" if len(scenes) % 2 == 0 else "pull",
-                ))
+                scenes.append(
+                    {
+                        "chapter": i,
+                        "title": chapter["title"],
+                        "text": line,
+                        "sources": passage["sources"],
+                        "prompt": f"{config['style']}, {config['topic']}, {chapter['title']}. "
+                        f"{line} Wide editorial photograph, cinematic light, no lettering.",
+                        "transition": "fade" if not scenes or scenes[-1]["chapter"] != i else "cut",
+                        "motion": "push" if len(scenes) % 2 == 0 else "pull",
+                    }
+                )
     if not scenes:
         raise ValueError("The script is empty")
     return scenes

@@ -21,19 +21,22 @@ def inspect_scenes(folder, config, scenes):
     uses = Counter()
     previous = None
     for i, scene in enumerate(scenes):
-        if (scene["transition"] not in ("cut", "fade") or scene["start"] != end or
-                scene["frames"] <= 0 or
-                abs(scene["end"] - end - scene["frames"] / config["fps"]) > .001):
-            raise ValueError(f"Broken transition at scene {i+1}")
+        if (
+            scene["transition"] not in ("cut", "fade")
+            or scene["start"] != end
+            or scene["frames"] <= 0
+            or abs(scene["end"] - end - scene["frames"] / config["fps"]) > 0.001
+        ):
+            raise ValueError(f"Broken transition at scene {i + 1}")
         end = scene["end"]
         line = " ".join(re.findall(r"\w+", scene["text"].lower()))
         if not line or (line in spoken and len(line.split()) >= 5):
-            raise ValueError(f"Repeated or missing narration at scene {i+1}")
+            raise ValueError(f"Repeated or missing narration at scene {i + 1}")
         spoken.add(line)
         wav = folder / scene["audio"]
         key = digest(wav)
         if inspect_audio(wav) != scene["samples"] or key in audio:
-            raise ValueError(f"Changed or duplicated audio at scene {i+1}")
+            raise ValueError(f"Changed or duplicated audio at scene {i + 1}")
         audio.add(key)
         path = ROOT / scene["asset"]
         if path not in assets:
@@ -41,9 +44,9 @@ def inspect_scenes(folder, config, scenes):
         key = assets[path]
         uses[key] += 1
         if key == previous or uses[key] > 2:
-            raise ValueError(f"Excessive visual repetition at scene {i+1}")
+            raise ValueError(f"Excessive visual repetition at scene {i + 1}")
         previous = key
-    if abs(end - config["minutes"]*60) > .01:
+    if abs(end - config["minutes"] * 60) > 0.01:
         raise ValueError("Storyboard misses duration target")
 
 
@@ -56,26 +59,49 @@ def check(folder, config, scenes, log):
     tracks = {s["codec_type"]: s for s in info["streams"]}
     target = config["minutes"] * 60
     for name in ("audio", "video", "subtitle"):
-        if name not in tracks or abs(float(tracks[name]["duration"]) - target) > .15:
+        if name not in tracks or abs(float(tracks[name]["duration"]) - target) > 0.15:
             raise ValueError(f"Missing {name} or duration mismatch")
     video = tracks["video"]
-    if f'{video["width"]}x{video["height"]}' != config["resolution"]:
+    if f"{video['width']}x{video['height']}" != config["resolution"]:
         raise ValueError("Wrong resolution")
     if int(video["nb_frames"]) != sum(s["frames"] for s in scenes):
         raise ValueError("Missing video frames")
     log("Decoding final video and checking for black frames and silence")
-    result = subprocess.run([
-        "ffmpeg", "-nostdin", "-xerror", "-nostats", "-threads", "3", "-i", str(path),
-        "-vf", "blackdetect=d=0.65:pix_th=0.05", "-af", "silencedetect=n=-50dB:d=3",
-        "-f", "null", "-"
-    ], capture_output=True, encoding="utf-8", errors="replace")
+    result = subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-xerror",
+            "-nostats",
+            "-threads",
+            "3",
+            "-i",
+            str(path),
+            "-vf",
+            "blackdetect=d=0.65:pix_th=0.05",
+            "-af",
+            "silencedetect=n=-50dB:d=3",
+            "-f",
+            "null",
+            "-",
+        ],
+        check=False,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     if result.returncode:
         raise ValueError("Decode error: " + result.stderr[-1000:])
     faults = [s for s in result.stderr.splitlines() if "black_start:" in s or "silence_start:" in s]
     if faults:
         raise ValueError("Possible broken transition or silent audio: " + str(faults[:5]))
-    report = dict(seconds=float(info["format"]["duration"]), scenes=len(scenes),
-                  resolution=config["resolution"], frames=int(video["nb_frames"]),
-                  streams=list(tracks), sha256=digest(path))
+    report = {
+        "seconds": float(info["format"]["duration"]),
+        "scenes": len(scenes),
+        "resolution": config["resolution"],
+        "frames": int(video["nb_frames"]),
+        "streams": list(tracks),
+        "sha256": digest(path),
+    }
     save(folder / "quality.json", report)
     return report

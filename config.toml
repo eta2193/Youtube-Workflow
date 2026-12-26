@@ -8,7 +8,7 @@ visual = "Editorial"
 automation = "Automatic"
 writer = "ollama"
 model = "auto"
-wpm = 156
+wpm = 175
 attempts = 2
 publishing = "private"
 # These endpoints must be local.

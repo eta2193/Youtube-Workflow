@@ -17,3 +17,4 @@ sources/
 !examples/*.json
 .pytest_cache/
 .cache/
+.ruff_cache/

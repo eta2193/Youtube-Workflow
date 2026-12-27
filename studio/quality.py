@@ -3,6 +3,7 @@ import re
 import subprocess
 from collections import Counter
 
+from .assets import VIDEOS
 from .common import ROOT, save
 from .narration import inspect_audio
 from .render import captions, probe
@@ -21,6 +22,8 @@ def inspect_scenes(folder, config, scenes):
     assets = {}
     uses = Counter()
     previous = None
+    durations = {}
+    windows = set()
     for i, scene in enumerate(scenes):
         if (
             scene["transition"] not in ("cut", "fade")
@@ -39,14 +42,38 @@ def inspect_scenes(folder, config, scenes):
         if inspect_audio(wav, SAMPLE_RATES[config["voice"]]) != scene["samples"] or key in audio:
             raise ValueError(f"Changed or duplicated audio at scene {i + 1}")
         audio.add(key)
-        path = ROOT / scene["asset"]
-        if path not in assets:
-            assets[path] = digest(path)
-        key = assets[path]
-        uses[key] += 1
-        if key == previous or uses[key] > 2:
-            raise ValueError(f"Excessive visual repetition at scene {i + 1}")
-        previous = key
+        shots = scene.get("shots", [scene])
+        if sum(shot["frames"] for shot in shots) != scene["frames"]:
+            raise ValueError("Shots do not cover narration")
+        for shot in shots:
+            path = ROOT / shot["asset"]
+            if shot["frames"] < 1 or shot["transition"] not in ("cut", "fade"):
+                raise ValueError("Broken shot transition")
+            if path not in assets:
+                assets[path] = digest(path)
+            key = assets[path]
+            if "shots" in scene and path.suffix.lower() in VIDEOS:
+                if path not in durations:
+                    info = probe(path)
+                    stream = next(t for t in info["streams"] if t["codec_type"] == "video")
+                    durations[path] = float(stream.get("duration") or info["format"]["duration"])
+                offset = shot["offset"]
+                duration = shot["frames"] / config["fps"]
+                if (
+                    offset < 0
+                    or offset % 5
+                    or duration > 5
+                    or offset + duration > durations[path] + 1e-5
+                ):
+                    raise ValueError("Invalid video excerpt")
+                if (key, offset) in windows:
+                    raise ValueError("Repeated video excerpt")
+                windows.add((key, offset))
+            else:
+                uses[key] += 1
+            if key == previous or uses[key] > 2:
+                raise ValueError(f"Excessive visual repetition at scene {i + 1}")
+            previous = key
     if abs(end - config["minutes"] * 60) > 0.01:
         raise ValueError("Storyboard misses duration target")
 

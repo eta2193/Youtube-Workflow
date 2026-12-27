@@ -103,7 +103,7 @@ class AtlasTest(unittest.TestCase):
             paths = set()
             for name in ("atlas", "ljspeech"):
                 rate = voices.SAMPLE_RATES[name]
-                config = defaults() | {"voice": name, "minutes": 1 / 60}
+                config = defaults() | {"voice": name, "minutes": 1 / 60, "visual": "Editorial"}
                 tts = Mock()
                 speaker.return_value = tts
                 tts.generate.return_value = SimpleNamespace(

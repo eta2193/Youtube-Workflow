@@ -5,7 +5,17 @@ from uuid import uuid4
 
 from filelock import FileLock
 
-from . import assets, metadata, narration, quality, render, research, script, storyboard
+from . import (
+    assets,
+    broll,
+    metadata,
+    narration,
+    quality,
+    render,
+    research,
+    script,
+    storyboard,
+)
 from .common import JOBS, RESOLUTIONS, doctor, installed_model, read, save
 from .voices import VOICES
 
@@ -19,7 +29,7 @@ def validate(c):
         raise ValueError("Invalid video dimensions or frame rate")
     if c["voice"] not in VOICES or c["writer"] not in ("ollama", "extract"):
         raise ValueError("Invalid writer or voice")
-    if c["visual"] not in ("Editorial", "Print", "Diffusion"):
+    if c["visual"] not in (*broll.MODES, "Editorial", "Print", "Diffusion"):
         raise ValueError("Invalid visual style")
     if c["attempts"] < 1 or c["wpm"] < 1:
         raise ValueError("Attempts and words per minute must be positive")
@@ -128,6 +138,11 @@ def continue_job(folder, config, state, state_path, approve, log):
                 save(state_path, state | {"done": done, "status": status})
                 state.update(done=done, status=status)
                 break
+            except broll.CoverageError as exc:
+                log(str(exc))
+                state.update(status="needs visuals", error=str(exc))
+                save(state_path, state)
+                return
             except Exception as exc:
                 log(f"{type(exc).__name__}: {exc}")
                 if (

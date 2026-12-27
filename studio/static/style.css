@@ -43,3 +43,6 @@ aside form { margin-top:24px }
   nav { font-size:13px }
   .row { align-items:start; flex-direction:column }
 }
+input[type=checkbox] {display:inline-block;min-height:0;width:auto;margin-right:6px}
+.step:target {background:#e0efd9}
+.step label {margin-top:6px}

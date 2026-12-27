@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<a href="/jobs/{{name}}">← Back to production</a>
+<h1>Visual sources</h1>
+<p>{{data.topic}}</p>
+<p>{{data.candidates|length}} external records · {{data.works|length}} subjects. Public listings and five-second cuts do not grant permission. Check the actual shot, attribution and rights before use. Episode summaries describe the story and can differ from the frame.</p>
+{% for warning in data.warnings %}<p class="error">{{warning}}</p>{% endfor %}
+{% if data.plan %}
+<details><summary>Scene suggestions</summary>
+{% for scene in data.plan %}
+<p>{{scene.scene}} · {{scene.work}}{% if not scene.explicit %} (inferred){% endif %}{% for key in scene.choices %} · <a href="#c{{key}}">{{loop.index}}</a>{% endfor %}</p>
+{% endfor %}</details>
+{% endif %}
+{% if data.local %}<details><summary>{{data.local|length}} local matches</summary>{% for c in data.local %}<p>{{c.work}} · {{c.asset}}</p>{% endfor %}</details>{% endif %}
+<form method="post">
+<input type="hidden" name="token" value="{{token}}">
+{% for item in data.works %}
+<h2>{{item.name}} · {{item.kind}}</h2>
+{% if item.kind=="series" %}<small>Episode information adapted from <a href="https://www.tvmaze.com/api">TVmaze</a> under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA</a>.</small>{% endif %}
+{% set group=data.candidates|selectattr('work','equalto',item.name)|list %}
+{% for c in group if c.kind=='trailer' %}
+<p><a href="{{c.source}}" target="_blank" rel="noreferrer">Official trailer {{loop.index}}</a> · Add a licensed video file to the library for automatic excerpt selection.</p>
+{% endfor %}
+{% for c in group if c.image %}
+<div class="step" id="c{{c.id}}">
+{% if c.id in choices %}<strong>Scene suggestion · </strong>{% endif %}
+<a href="{{c.source}}" target="_blank" rel="noreferrer">Source</a> ·
+<a href="{{c.image}}" target="_blank" rel="noreferrer">View image</a> · {{c.label}}
+{% if c.id in imported %}<strong> · In library</strong>
+{% elif c.status=='open' %} · {{c.license}} · eligible for automatic import
+{% else %}<label><input type="checkbox" name="item" value="{{c.id}}"> Select for rights review</label>{% endif %}
+</div>{% endfor %}
+{% endfor %}
+{% if data.candidates %}
+<h2>Import selected images</h2>
+<p>Record only the rights information needed for public credits. Each selected image will be reusable for future jobs. Return to the production and resume when ready.</p>
+<label>Public license or permission record<input name="basis" required maxlength="400"></label>
+<label><input type="checkbox" name="confirm" required> I have rights to download, edit and publish each selected image for this use.</label>
+<button>Import to library</button>
+{% endif %}
+</form>
+{% endblock %}

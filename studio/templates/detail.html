@@ -19,6 +19,10 @@
 <p><code>{{folder}}</code></p>
 </section>
 <aside>
+{% if scouted %}
+<h2>Visual sources</h2>
+<p><a href="/jobs/{{name}}/sources">Review matches and permissions</a> · <a href="/jobs/{{name}}/scout.json">JSON</a> · <a href="/jobs/{{name}}/sources.html">Save searchable report</a>{% if coverage %} · <a href="/jobs/{{name}}/coverage.json">Coverage</a>{% endif %}</p>
+{% endif %}
 <h2>Production stages</h2>
 {% for stage in stages %}<div class="step">{{'✓' if stage in state.done else '•'}} &nbsp;{{stage|capitalize}}
 {% if stage in state.done and stage in ['script','research','assets'] %}<a href="/jobs/{{name}}/{{stage}}.json" target="_blank">View</a>{% endif %}</div>{% endfor %}

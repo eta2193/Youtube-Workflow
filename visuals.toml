@@ -1,0 +1,43 @@
+# Optional corrections for ambiguous topics. Any trigger group must match in full.
+# The local planner handles titles without a matching profile.
+[[profile]]
+triggers = ["Sheldon"]
+exclude = ["Sidney", "Silver"]
+[[profile.work]]
+name = "Young Sheldon"
+kind = "series"
+cues = "child childhood young school texas mother mary missy meemaw father family kid church growing boy"
+[[profile.work]]
+name = "The Big Bang Theory"
+kind = "series"
+cues = "adult apartment leonard penny roommates caltech amy pasadena university roommate physicists howard bbt"
+
+[[profile]]
+triggers = ["Doom Battleworld", "Doom Sue Storm", "Doom Secret Wars", "Battleworld Sue"]
+[[profile.work]]
+name = "Secret Wars (2015 comic book)"
+kind = "comic"
+cues = "sue storm richards wife god emperor battleworld comic panel marriage family secret wars"
+pages = ["Invisible Woman", "Doctor Doom", "Battleworld"]
+[[profile.work]]
+name = "Avengers: Doomsday"
+kind = "film"
+cues = "trailer doomsday movie cinema film screen live action downey mcu footage avengers"
+
+[[profile]]
+triggers = ["Avengers Doomsday"]
+[[profile.work]]
+name = "Avengers: Doomsday"
+kind = "film"
+cues = "avengers trailer doomsday movie cinema film screen live action downey mcu footage"
+
+[[profile]]
+triggers = ["Moon"]
+exclude = ["Sailor", "Knight"]
+[[profile.work]]
+name = "Moon"
+kind = "subject"
+cues = "lunar phases crescent moon sunlight earthshine"
+# Terms in one row describe incompatible depictions of a subject.
+exclude_labels = ["drawing", "caricature", "mosaic", "tales", "illustration", "painting", "flag", "logo", "stamp", "symbol", "statue", "cartoon", "eclipse poster"]
+distinctions = [["crescent", "full", "half", "gibbous", "new"]]

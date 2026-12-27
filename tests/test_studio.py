@@ -148,7 +148,7 @@ class StudioTest(unittest.TestCase):
         s = {
             "text": "A sentence about the Moon.",
             "transition": "cut",
-            "frames": 24,
+            "frames": self.config["fps"],
             "start": 0,
             "end": 1,
             "asset": "examples/moon.txt",
@@ -205,7 +205,7 @@ class StudioTest(unittest.TestCase):
             "frames": 48,
         }
         with patch.object(assets, "LIBRARY", self.folder):
-            chosen = assets.assets(self.folder, self.config, [scene], print)[0]
+            chosen = assets.assets(self.folder, self.config | {"visual": "Editorial"}, [scene], print)[0]
         self.assertEqual(chosen["credit"]["license"], "fixture")
         file = segment(self.folder, self.config, chosen)
         self.assertEqual(frames(self.folder / file), 48)

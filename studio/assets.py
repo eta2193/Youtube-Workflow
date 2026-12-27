@@ -150,6 +150,8 @@ def inventory():
             continue
         sidecar = path.with_suffix(path.suffix + ".json")
         if not sidecar.exists():
+            sidecar = path.parent / "collection.json"
+        if not sidecar.exists():
             continue
         meta = read(sidecar)
         if not isinstance(meta.get("tags"), list) or not all(
@@ -191,6 +193,10 @@ def diffuse(config, scene):
 
 
 def assets(folder, config, scenes, log):
+    from . import broll
+
+    if config["visual"] in broll.MODES:
+        return broll.source(folder, config, scenes, log)
     catalog = inventory()
     used = Counter()
     previous = None
@@ -198,6 +204,8 @@ def assets(folder, config, scenes, log):
         query = terms(scene["text"] + " " + scene["title"] + " " + config["topic"])
         choices = []
         for path, meta in catalog:
+            if meta.get("approved") is False or meta.get("kind") == "trailer":
+                continue
             score = len(query & terms(" ".join(meta["tags"])))
             if score and path != previous and used[path] < 2:
                 choices.append((score / (1 + used[path]), path, meta))

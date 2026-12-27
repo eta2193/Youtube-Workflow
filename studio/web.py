@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from flask import Flask, abort, redirect, render_template, request, send_file, url_for
 from waitress import serve
 
+from . import assets, scout
 from .assets import artwork
 from .common import JOBS, RESOLUTIONS, ROOT, defaults, hardware, read
 from .voices import VOICES
@@ -25,6 +26,9 @@ FILES = {
     "quality.json",
     "script.json",
     "assets.json",
+    "scout.json",
+    "sources.html",
+    "coverage.json",
     "research.json",
     "thumbnail-1.jpg",
     "thumbnail-2.jpg",
@@ -39,11 +43,11 @@ def sources():
     ]
 
 
-def submit(folder, **kwargs):
+def submit(folder, task=run, **kwargs):
     with lock:
         if folder in active and not active[folder].done():
             abort(409)
-        active[folder] = pool.submit(run, folder, **kwargs)
+        active[folder] = pool.submit(task, folder, **kwargs)
 
 
 @app.before_request
@@ -98,10 +102,12 @@ def make():
         abort(400)
     try:
         config["minutes"] = int(request.form["minutes"])
+        if request.form.get("scout") and config["visual"] not in ("Sourced", "Library"):
+            abort(400, "Select Sourced or Library for a source report")
         folder = create(config)
     except ValueError:
         abort(400)
-    submit(folder)
+    submit(folder, scout.preview if request.form.get("scout") else run)
     return redirect(url_for("detail", name=folder.name))
 
 
@@ -133,7 +139,46 @@ def detail(name):
         busy=busy,
         error=error,
         folder=folder,
+        scouted=(folder / "scout.json").exists(),
+        coverage=(folder / "coverage.json").exists(),
         log=log.read_text(encoding="utf-8").splitlines()[-6:] if log.exists() else [],
+    )
+
+
+@app.route("/jobs/<name>/sources", methods=["GET", "POST"])
+def source_review(name):
+    folder = lookup(name)
+    if not (folder / "scout.json").is_file():
+        abort(404)
+    data = read(folder / "scout.json")
+    index = {item["id"]: item for item in data["candidates"]}
+    selected = request.form.getlist("item")
+    if request.method == "POST":
+        basis = request.form.get("basis", "").strip()
+        if (
+            not selected
+            or not basis
+            or not request.form.get("confirm")
+            or not all(i in index and index[i]["image"] for i in selected)
+        ):
+            abort(400, "Select images and record your permission or license.")
+        config = read(folder / "config.json")
+        try:
+            for key in set(selected):
+                scout.acquire(config, index[key], assets.LIBRARY, basis)
+        except (OSError, ValueError) as exc:
+            abort(400, f"Import failed: {exc}")
+        return redirect(url_for("source_review", name=name))
+    imported = {m.get("candidate") for _, m in assets.inventory()}
+    choices = {key for scene in data["plan"] for key in scene["choices"]}
+    return render_template(
+        "sources.html",
+        name=name,
+        token=token,
+        data=data,
+        index=index,
+        imported=imported,
+        choices=choices,
     )
 
 
@@ -153,7 +198,7 @@ def output(name, filename):
         abort(404)
     if filename == "final.mp4" and read(folder / "state.json")["status"] != "complete":
         abort(409)
-    return send_file(folder / filename, as_attachment=filename.endswith(".srt"))
+    return send_file(folder / filename, as_attachment=filename.endswith((".srt", ".html")))
 
 
 def start():

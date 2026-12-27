@@ -1,10 +1,12 @@
 # Defaults for new jobs. All paths are relative to this repository.
 minutes = 60
 resolution = "1280x720"
-fps = 24
+fps = 60
 style = "Accessible documentary"
 voice = "atlas"
-visual = "Editorial"
+visual = "Sourced"
+vision = true
+clip_min = 0.17
 automation = "Automatic"
 writer = "ollama"
 model = "auto"

@@ -29,6 +29,11 @@ def inspect_audio(path, rate=22050):
 
 
 def narrate(folder, config, scenes, log):
+    from . import broll
+
+    if config["visual"] in broll.MODES:
+        log("Checking visual coverage before speech synthesis")
+        broll.source(folder, config, [s.copy() for s in scenes], log, estimate=True)
     cache = folder / "speech"
     cache.mkdir(exist_ok=True)
     rate = SAMPLE_RATES[config["voice"]]

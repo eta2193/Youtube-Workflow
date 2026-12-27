@@ -2,7 +2,7 @@
 
 Produce a narrated MP4 from a topic or your own text. The default workflow searches English Wikipedia, asks Ollama for a cited outline and individual chapters, narrates in English with Atlas using Qwen3-TTS, and renders the video with FFmpeg. Use **Read source in order** to narrate existing material verbatim. Each job also produces subtitles, two thumbnail options, a description, suggested titles, tags, chapter times and an asset ledger.
 
-The studio runs on your computer. There are no paid AI APIs or subscriptions. Internet access is used for initial installation, optional online research and explicitly requested YouTube uploads. Wikipedia receives the search terms. For private projects, use local text files.
+The studio runs on your computer. There are no paid AI APIs or subscriptions. Internet access is used for initial installation, online research, visual scouting and explicitly requested YouTube uploads. Search providers receive the relevant names or query terms. For private projects, use local text files with **Library** and preinstalled models.
 
 ## Windows quick start
 
@@ -23,7 +23,7 @@ The site listens on the local machine at port 8765. It supports one active rende
 
 ### Run just the demo or use your own script
 
-With Python and FFmpeg installed, the following works independently of Ollama. The first run downloads the Atlas speech model from Hugging Face. Later runs with local sources and cached voices work offline.
+With Python and FFmpeg installed, the following works independently of Ollama. The first run downloads the Atlas speech model from Hugging Face. Later demo runs with local sources and cached voices work offline. The bundled demo uses Editorial illustrations. New productions default to Sourced.
 
 ```powershell
 py -3.12 -m venv .venv
@@ -80,6 +80,44 @@ When creating a job the studio can reuse a smaller installed variant. Ollama man
 
 The studio targets 155 words per minute by default. Adjust `wpm` for your material or narrator. An hour at the default calls for about 9,300 words. Ninety minutes calls for about 13,950. It measures each WAV, uses a cumulative frame clock to avoid rounding drift, and applies pitch-preserving tempo correction in the range 0.75–1.30. Automatic Ollama jobs can rewrite once using a calibrated word budget. Review jobs and verbatim scripts report a suggested adjustment when speech falls outside that range.
 
+## Finding existing footage and images
+
+New jobs default to **Sourced**, **Atlas** and **60 fps**. Lower frame rate clips are sampled at the output rate. This does not add motion detail. Existing jobs keep their previous settings. Rerun setup after updating a Windows checkout.
+
+1. Enter the title and select **Scout visuals first** to see the available material without paying the compute cost of scripting or narration. **Create video** performs the same search using the finished script. Select **Library** to skip remote visual searches and use your own catalog.
+2. Open **Review matches and permissions**. Look at the actual shots. Open **Save searchable report** for an offline HTML index of links and credits. The report itself contains no image files. The full job also records the best candidate IDs per scene in `scout.json`.
+3. Eligible Commons images import automatically during production. For a restricted image, verify that you may download, edit, reuse across projects and publish it, then select it and enter the public permission or license credit. You can select multiple files with the same terms. Keep private contracts and credentials outside the studio. For a licensed local collection follow the instructions below.
+4. Choose **Resume or retry**. If coverage is insufficient, the job pauses at **needs visuals**. `coverage.json` lists missing scenes and durations. The first check estimates lengths before speech synthesis. A second check uses the measured frame counts. Add cleared files and resume. Use the assets restart point to reselect media after a successful run.
+
+```powershell
+python -m studio scout "The real reason Doom made Sue Storm his wife in Battleworld"
+python -m studio scout "This is why Sheldon is the way he is" --no-model
+python -m studio make "Moon" --source examples/moon.txt --writer extract --minutes 1 --visual Sourced
+```
+
+### How the studio decides what to show
+
+- [visuals.toml](visuals.toml) contains editable disambiguation profiles. The example profiles connect the two ages of Sheldon to different series and distinguish the Secret Wars comic from film comparisons. Cues such as school, apartment, comic or trailer influence scene ranking. The Moon profile also distinguishes incompatible phases. Put narrow triggers first. For a title without a profile, the local Ollama writer suggests up to five works or concrete search subjects from the title and excerpts. With `--no-model`, verbatim mode or unavailable Ollama, the fallback looks for named TV characters in Wikipedia introductions and otherwise searches by topic. Such lookups can miss aliases, works or exact scenes. A suggested adaptation is a search lead, never evidence of continuity or plot.
+- Remote discovery uses the [TVmaze API](https://www.tvmaze.com/api) for episode stills and descriptions, Disney Movies gallery metadata and official trailer links for supported films, English Wikipedia article images for comics and fallback leads, and [Wikimedia Commons](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia) for general subjects. Responses are cached locally for 24 hours. A blocked page, missing gallery or changed provider layout can reduce coverage. TVmaze metadata attribution and share-alike terms apply separately from image rights. Article images can be small, and cover art does not establish a specific interior panel.
+- Only Commons files identified as public domain, CC0 or CC BY 4.0 with appropriate metadata pass the remote automatic filter. Check the source pages before publishing. A five-second limit confers no rights. Other online material stays in review until authorized. Trailer links are for reference. Add authorized video files locally. There is no automatic ripping of streams, acquisition of protected soundtracks or licensing service.
+- [CLIP](https://huggingface.co/Xenova/clip-vit-base-patch32) runs locally via ONNX Runtime. The first Sourced run with usable files downloads about 156 MB of pinned models and tokenizer data. Library mode uses cached weights only. If unavailable, the job logs the fallback to metadata. Set `vision = false` to opt out or tune `clip_min` in config.toml. CLIP compares actual stills and samples of five-second video windows with each line. Its scores are relative similarities, not probabilities or proof of identity. Five-second sampling can miss brief actions. For precise cuts, provide trimmed source files with accurate tags. Cached embeddings live in `.cache/vision/`.
+- The editor uses the selected work, scene cues, visual similarity and prior usage. Multiple shots can cover one narration segment. Sourced and Library use silent, non-looping video excerpts of at most five seconds each. They disallow adjacent reuse of a file, repeated video windows and more than two uses of a still. A framing effect preserves portrait images and comic pages. Check the final assignments and offsets in `assets.json`. Credits are included in the description. Long productions may require an expanded library and editing credits to fit YouTube’s description limit.
+
+### Local collections
+
+For a licensed trailer, episode, set of stills, or exported comic pages, put the files together in a folder such as `library/film/`. One `collection.json` in that same directory can credit the entire set. Replace the placeholders with real information and use the exact work name in the scout report. File-specific sidecars take priority. A license entry declares that you have checked the rights. Set `"approved": false` to exclude a file or collection. Never mix assets with different terms under one license.
+
+```json
+{
+  "work": "Avengers: Doomsday",
+  "kind": "trailer",
+  "tags": ["Doctor Doom", "trailer", "Victor von Doom"],
+  "source": "REPLACE with the source and required credit",
+  "license": "REPLACE with the applicable permission",
+  "approved": false
+}
+```
+
 ## Sources and visual assets
 
 - Put UTF-8 text under `sources/` and reload the page. Select a file or a directory of text files. Files within a directory are read in filename order. An optional neighboring `name.txt.json` can specify `title`, `source` and `license` for credits. A line beginning with `# ` introduces a chapter. See [the Moon example](examples/moon.txt). Verbatim mode follows source order up to the target length. Supply enough material to avoid a short script. The style field shapes Ollama writing and image prompts.
@@ -94,7 +132,7 @@ The studio targets 155 words per minute by default. Adjust `wpm` for your materi
 }
 ```
 
-The selector scores tags against the topic, chapter and scene, avoids adjacent reuse and caps each asset at two uses. FFmpeg crops clips to fill the frame, loops short clips and discards their audio. **Editorial** and **Print** use locally drawn title cards for unmatched scenes. These are stylized illustrations with recurring layouts. Provide topic-specific assets when accurate depictions matter.
+The optional legacy styles use tag matching and can loop short stock footage without audio. Keep trailer files marked with `"kind": "trailer"` so they are excluded from these styles. **Editorial** and **Print** use locally drawn title cards for unmatched scenes. These are stylized illustrations with recurring layouts. Provide topic-specific assets when accurate depictions matter.
 
 For local AI images, run AUTOMATIC1111 Stable Diffusion WebUI with `--api` on loopback port 7860, load a checkpoint compatible with your hardware and select **Diffusion**. The studio sends unmatched scene prompts to the local txt2img endpoint and caches generated images and sidecars. Check the checkpoint license before release. This optional server and its weights are installed separately. [WebUI API](https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/API)
 
@@ -106,7 +144,7 @@ For local AI images, run AUTOMATIC1111 Stable Diffusion WebUI with `--api` on lo
 | script | Ollama outline and per-chapter files or verbatim reading → script.json |
 | storyboard | Passages → short scenes, prompts, cuts, fades and camera movements |
 | narration | Atlas via Qwen3-TTS or Piper via sherpa-onnx → cached WAVs and measured timings in narration.json |
-| assets | Library matching, generated graphics or local diffusion → assets.json |
+| assets | Source discovery, rights and coverage checks, visual ranking, timed shots → assets.json |
 | render | H.264 scene files, AAC speech normalized toward −16 LUFS, embedded English timed text and subtitles.srt → final.mp4 |
 | quality | Input checks, FFprobe stream and timing checks, full decode, black and silence detection → quality.json |
 | metadata | Suggested titles, description, source credits, chapter times and tags → metadata.json and two JPEGs |
@@ -145,6 +183,8 @@ These commands are alternatives. A successful upload writes `upload.json`. Inter
 Keep private files outside Git. The repository ignores model weights, working directories, JSON credentials, tokens and virtual environments. Check staged files before committing.
 
 ## Verification
+
+A separate one-minute 640 × 360, 60 fps visual test used 12 sourced shots, the supplied Moon text and Piper. All 3,600 frames and the audio and subtitle tracks passed validation. A local test clip verified silent excerpt rendering and rejection of cuts exceeding five seconds. Live scouting checked Disney, TVmaze and Wikimedia. Licensed film, TV and comic media were not used in the test render.
 
 Atlas was tested locally on a Linux CPU with two new passages. One was rendered as an eight-second 1280 × 720 MP4 at 60 fps. All 480 frames, the audio and the subtitles passed validation. Long-form Atlas synthesis and CUDA performance have not been tested.
 

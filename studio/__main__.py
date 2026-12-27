@@ -13,6 +13,9 @@ def main():
     commands.add_parser("setup")
     commands.add_parser("ui")
     commands.add_parser("demo")
+    scout = commands.add_parser("scout", help="Discover existing visuals without writing or rendering")
+    scout.add_argument("topic")
+    scout.add_argument("--no-model", action="store_true")
     make = commands.add_parser("make")
     make.add_argument("topic")
     make.add_argument("--minutes", type=int)
@@ -20,7 +23,7 @@ def main():
     make.add_argument("--writer", choices=("ollama", "extract"))
     make.add_argument("--voice", choices=VOICES)
     make.add_argument("--style")
-    make.add_argument("--visual", choices=("Editorial", "Print", "Diffusion"))
+    make.add_argument("--visual", choices=("Sourced", "Library", "Editorial", "Print", "Diffusion"))
     make.add_argument("--resolution", choices=RESOLUTIONS)
     make.add_argument("--model")
     make.add_argument("--review", action="store_true")
@@ -43,6 +46,16 @@ def main():
         prepare()
     elif args.command == "doctor":
         print(json.dumps(doctor(), indent=2))
+    elif args.command == "scout":
+        from .scout import preview
+
+        config = defaults() | {"topic": args.topic, "visual": "Sourced"}
+        if args.no_model:
+            config["writer"] = "extract"
+        folder = create(config)
+        preview(folder)
+        print(folder / "sources.html")
+        print(folder / "scout.json")
     elif args.command == "resume":
         run(job(args.job), args.from_stage, args.approve)
     elif args.command == "upload":

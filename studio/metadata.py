@@ -19,7 +19,14 @@ def create(folder, config, research, scenes):
             chapters.append(f"{stamp(scene['start'])[:-4]} {scene['title']}")
             previous = scene["chapter"]
     sources = [f"{s['title']} — {s['url']} ({s['license']})" for s in research["sources"]]
-    credits = sorted({s["credit"]["source"] + " — " + s["credit"]["license"] for s in scenes})
+    credits = set()
+    for scene in scenes:
+        for shot in scene.get("shots", [scene]):
+            meta = shot["credit"]
+            credits.add(" — ".join(filter(None, [meta.get("author"), meta["source"], meta["license"]])))
+    credits = sorted(credits)
+    if any("shots" in scene for scene in scenes):
+        credits.append("Visuals edited for timing, framing and transitions.")
     text = (
         f"{topic}\n\n{scenes[0]['text']}\n\n"
         + "\n".join(chapters)

@@ -54,6 +54,9 @@ def segment(folder, config, scene):
         count,
         scene["motion"],
         scene["transition"],
+        scene.get("offset"),
+        scene.get("credit", {}).get("kind"),
+        "fit-v2",
     )
     name = hashlib.sha256(str(key).encode()).hexdigest() + ".mp4"
     dest = folder / name
@@ -66,9 +69,22 @@ def segment(folder, config, scene):
     inputs = ["-i", str(path)]
     fit = f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1"
     if path.suffix.lower() in VIDEOS:
-        inputs = ["-stream_loop", "-1", *inputs]
+        if "offset" in scene:
+            if count > 5 * fps:
+                raise ValueError("Video excerpts must be five seconds or shorter")
+            inputs = ["-ss", str(scene["offset"]), *inputs]
+        else:
+            inputs = ["-stream_loop", "-1", *inputs]
         filters = f"fps={fps},{fit}"
     else:
+        if "offset" in scene:
+            # Preserve complete panels and portraits against a defocused copy of the same still.
+            fit = (
+                f"split=2[bg][fg];[bg]scale={w}:{h}:force_original_aspect_ratio=increase,"
+                f"crop={w}:{h},setsar=1,boxblur=18:2,eq=brightness=-0.18[back];"
+                f"[fg]scale={w}:{h}:force_original_aspect_ratio=decrease,setsar=1[front];"
+                "[back][front]overlay=(W-w)/2:(H-h)/2,setsar=1"
+            )
         progress = f"on/{max(1, count - 1)}"
         if scene["motion"] == "pull":
             progress = f"(1-{progress})"
@@ -76,6 +92,8 @@ def segment(folder, config, scene):
             f"{fit},format=yuv444p,zoompan=z='1+0.075*{progress}':"
             f"x='(iw-iw/zoom)*0.55':y='(ih-ih/zoom)/2':d={count}:s={w}x{h}:fps={fps}"
         )
+        if scene.get("credit", {}).get("kind") == "comic":
+            filters = filters.replace("1+0.075*", "1+0*")
     if scene["transition"] == "fade":
         filters += f",fade=t=in:s=0:n={max(1, min(count // 3, round(fps * 0.35)))}"
     tmp = dest.with_suffix(".partial.mp4")
@@ -119,7 +137,8 @@ def render(folder, config, scenes, log):
     for i, scene in enumerate(scenes):
         if i % 10 == 0:
             log(f"Rendering {i + 1}/{len(scenes)}")
-        entries.append(f"file '{segment(parts, config, scene)}'")
+        for shot in scene.get("shots", [scene]):
+            entries.append(f"file '{segment(parts, config, shot)}'")
     manifest = parts / "concat.txt"
     manifest.write_text("\n".join(entries) + "\n", encoding="ascii")
     captions_path = folder / "subtitles.srt"

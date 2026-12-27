@@ -67,9 +67,9 @@ def narrate(folder, config, scenes, log):
                 out.writeframes(bytes(2 * int(rate * 0.19)))
             tmp.replace(path)
             frames = inspect_audio(path, rate)
-            if config["voice"] == "atlas":
+            if config["voice"] == "atlas" or i % 10 == 0:
                 log(
-                    f"Atlas generated {frames / rate:.1f}s of speech in {time.monotonic() - started:.1f}s"
+                    f"{config['voice']} generated {frames / rate:.1f}s of speech in {time.monotonic() - started:.1f}s"
                 )
         scene.update(audio=str(path.relative_to(folder)), samples=frames)
         total += frames

@@ -176,7 +176,7 @@ class SourcesTest(unittest.TestCase):
             self.library / "collection.json",
             {"work": "Avengers: Doomsday", "source": "self", "license": "Owned", "tags": ["Doom"]},
         )
-        config = self.config | {"topic": "Avengers Doomsday"}
+        config = self.config | {"topic": "Avengers Doomsday", "voice": "atlas"}
         scene = self.scene("In this trailer we see Doom.")
         selected = assets.assets(self.folder, config, [scene], Mock())[0]
         first, second = selected["shots"]

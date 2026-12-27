@@ -16,9 +16,12 @@ from studio.web import app
 
 class AtlasTest(unittest.TestCase):
     def test_defaults(self):
-        self.assertEqual(defaults()["voice"], "atlas")
+        self.assertEqual(defaults()["voice"], "supertonic-m1")
         html = app.test_client().get("/").get_data(as_text=True)
-        self.assertIn('<option value="atlas" selected>Atlas</option>', html)
+        self.assertIn('<option value="atlas">Atlas</option>', html)
+        self.assertIn('<option value="supertonic-m1" selected>Supertonic M1</option>', html)
+        for name in voices.FAST:
+            self.assertIn(f'src="/static/{name}.mp3"', html)
         self.assertIn('src="/static/atlas.mp3"', html)
         with app.test_client().get("/static/atlas.mp3") as response:
             self.assertEqual(response.status_code, 200)
@@ -30,7 +33,7 @@ class AtlasTest(unittest.TestCase):
             patch("studio.__main__.run"),
         ):
             main()
-        self.assertEqual(create.call_args.args[0]["voice"], "atlas")
+        self.assertEqual(create.call_args.args[0]["voice"], "supertonic-m1")
 
     def test_breath_reduction(self):
         with wave.open(str(atlas.REFERENCE)) as f:
@@ -101,7 +104,7 @@ class AtlasTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(narration, "speaker") as speaker:
             folder = Path(tmp)
             paths = set()
-            for name in ("atlas", "ljspeech"):
+            for name in ("atlas", "ljspeech", *voices.FAST):
                 rate = voices.SAMPLE_RATES[name]
                 config = defaults() | {"voice": name, "minutes": 1 / 60, "visual": "Editorial"}
                 tts = Mock()
@@ -116,4 +119,4 @@ class AtlasTest(unittest.TestCase):
                     self.assertEqual(narration.inspect_audio(path, rate), scene["samples"])
                     self.assertEqual(scene["end"], 1)
                 tts.generate.assert_called_once_with("The Moon.")
-            self.assertEqual(len(paths), 2)
+            self.assertEqual(len(paths), 2 + len(voices.FAST))

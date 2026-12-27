@@ -1,6 +1,6 @@
 # Fieldnotes · Local documentary studio
 
-Produce a narrated MP4 from a topic or your own text. The default workflow searches English Wikipedia, asks Ollama for a cited outline and individual chapters, narrates in English with Atlas using Qwen3-TTS, and renders the video with FFmpeg. Use **Read source in order** to narrate existing material verbatim. Each job also produces subtitles, two thumbnail options, a description, suggested titles, tags, chapter times and an asset ledger.
+Produce a narrated MP4 from a topic or your own text. The default workflow searches English Wikipedia, asks Ollama for a cited outline and individual chapters, narrates in English with Supertonic 3, and renders the video with FFmpeg. Use **Read source in order** to narrate existing material verbatim. Each job also produces subtitles, two thumbnail options, a description, suggested titles, tags, chapter times and an asset ledger.
 
 The studio runs on your computer. There are no paid AI APIs or subscriptions. Internet access is used for initial installation, online research, visual scouting and explicitly requested YouTube uploads. Search providers receive the relevant names or query terms. For private projects, use local text files with **Library** and preinstalled models.
 
@@ -23,7 +23,7 @@ The site listens on the local machine at port 8765. It supports one active rende
 
 ### Run just the demo or use your own script
 
-With Python and FFmpeg installed, the following works independently of Ollama. The first run downloads the Atlas speech model from Hugging Face. Later demo runs with local sources and cached voices work offline. The bundled demo uses Editorial illustrations. New productions default to Sourced.
+With Python and FFmpeg installed, the following works independently of Ollama. The first run downloads the selected speech model from Hugging Face. Later demo runs with local sources and cached voices work offline. The bundled demo uses Editorial illustrations. New productions default to Sourced.
 
 ```powershell
 py -3.12 -m venv .venv
@@ -34,9 +34,15 @@ py -3.12 -m venv .venv
 
 On Linux use `python3 -m venv .venv` and substitute `.venv/bin/python` for the Windows executable. Run all commands in the repository root. The equivalent to setup after Python dependencies are installed is `python -m studio setup`. Start the app with `python -m studio ui`.
 
+### Choosing a narrator
+
+New jobs and the Moon demo use **Supertonic M1** on CPU. Try [M1](studio/static/supertonic-m1.mp3), [M3](studio/static/supertonic-m3.mp3) and [M5](studio/static/supertonic-m5.mp3) in the studio, then choose a narrator before creating the job. The CLI names are `supertonic-m1`, `supertonic-m3` and `supertonic-m5`. These are distinct synthetic voices. They share about 400 MB of pinned and checksum-verified weights. The engine generates 44.1 kHz mono speech with eight synthesis steps and two CPU threads. It caches every completed take. Run **setup.cmd** once after updating.
+
+The [Supertonic SDK](https://pypi.org/project/supertonic/1.3.1/) is MIT licensed. The [model and voice styles](https://huggingface.co/Supertone/supertonic-3/blob/724fb5abbf5502583fb520898d45929e62f02c0b/LICENSE) use BigScience Open RAIL-M. Review the use restrictions before publishing. The weights download separately on first use.
+
 ### Narration with Atlas
 
-New jobs and the Moon demo default to **Atlas**. [Listen to the narration preview](studio/static/atlas.mp3) or use the player on the studio home page. After updating an existing Windows checkout, run **setup.cmd** once to install the new Python dependencies and speech model. Saved jobs retain their own narrator and timings.
+Choose **Atlas** to keep the previous sound. [Listen to the narration preview](studio/static/atlas.mp3) or use the player on the studio home page. After updating an existing Windows checkout, run **setup.cmd** once to install the new Python dependencies and speech model. Saved jobs retain their own narrator and timings.
 
 The [original Atlas audition](studio/atlas.wav) is a synthetic voice created with Qwen3-TTS VoiceDesign. Each job encodes that same take and its transcript once, then uses Qwen3-TTS Base to speak new lines locally. A light filter reduces airy high-frequency noise, especially during quiet passages. It preserves the timing of each take. Delivery varies slightly across generations. Speech is cached at 24 kHz per scene, so retrying a render reuses the same takes.
 
@@ -82,7 +88,7 @@ The studio targets 155 words per minute by default. Adjust `wpm` for your materi
 
 ## Finding existing footage and images
 
-New jobs default to **60 minutes**, **3840 × 2160 at 60 fps**, **Sourced** and **Atlas**. The Moon example stays at 720p. Lower frame rate clips repeat frames at the output rate, and smaller images may be upscaled. Native detail depends on the source. Existing jobs keep their previous settings. Rerun setup after updating a Windows checkout.
+New jobs default to **60 minutes**, **3840 × 2160 at 60 fps**, **Sourced** and **Supertonic M1**. The Moon example stays at 720p. Lower frame rate clips repeat frames at the output rate, and smaller images may be upscaled. Native detail depends on the source. Existing jobs keep their previous settings. Rerun setup after updating a Windows checkout.
 
 1. Enter the title and select **Scout visuals first** to see the available material without paying the compute cost of scripting or narration. **Create video** performs the same search using the finished script. Select **Library** to skip remote visual searches and use your own catalog.
 2. Open **Review matches and permissions**. Look at the actual shots. Open **Save searchable report** for an offline HTML index of links and credits. The report itself contains no image files. The full job also records the best candidate IDs per scene in `scout.json`.
@@ -152,7 +158,7 @@ For local AI images, run AUTOMATIC1111 Stable Diffusion WebUI with `--api` on lo
 | research | Text or English Wikipedia → source records and numbered evidence in research.json |
 | script | Ollama outline and per-chapter files or verbatim reading → script.json |
 | storyboard | Passages → short scenes, prompts, cuts, fades and camera movements |
-| narration | Atlas via Qwen3-TTS or Piper via sherpa-onnx → cached WAVs and measured timings in narration.json |
+| narration | Supertonic 3, Atlas via Qwen3-TTS or Piper via sherpa-onnx → cached WAVs and measured timings in narration.json |
 | assets | Source discovery, rights and coverage checks, visual ranking, timed shots → assets.json |
 | render | H.264 scene files, AAC speech normalized toward −16 LUFS, embedded English timed text and subtitles.srt → final.mp4 |
 | quality | Input checks, FFprobe stream and timing checks, full decode, black and silence detection → quality.json |
@@ -166,7 +172,7 @@ Open **Fieldnotes**, enter the topic and click **Create video**. FFmpeg handles 
 
 Leave `encoder = "auto"` in `config.toml` for automatic selection. FFmpeg tries a short encode at the chosen size and frame rate on available NVIDIA, Intel and AMD encoders, then falls back to CPU. If hardware encoding fails during a job, automatic mode rebuilds the video track on CPU to keep the segments compatible. To force a specific encoder use `libx264`, `h264_nvenc`, `h264_qsv` or `h264_amf`. A forced hardware encoder fails if unavailable. GPU video encoding and CUDA for Atlas are separate capabilities.
 
-For a time and storage estimate, run one minute with representative material first. The job log shows the time for each new Atlas take and estimated remaining video encoding time. **Render stats** records the chosen encoder, time spent on the video track and final assembly, and file sizes. Cached shots count toward progress, so use a fresh job to estimate throughput. Budget separately for research, media, narration and full decoding. A one-hour 60 fps video contains 216,000 frames. FFmpeg joins encoded shots without another video encode. The studio checks free space before assembly and verifies the output frame rate, duration and decoded frame count.
+For a time and storage estimate, run one minute with representative material first. The job log shows the sample speech generation times and estimated remaining video encoding time. **Render stats** records the chosen encoder, time spent on the video track and final assembly, and file sizes. Cached shots count toward progress, so use a fresh job to estimate throughput. Budget separately for research, media, narration and full decoding. A one-hour 60 fps video contains 216,000 frames. FFmpeg joins encoded shots without another video encode. The studio checks free space before assembly and verifies the output frame rate, duration and decoded frame count.
 
 The renderer handles one scene at a time and streams concatenation from disk. Temporary PCM audio, per-scene files, graphics and the final video can require multiple times the size of the export. Keep these files for fast recovery. Subtitle cues use measured scene boundaries and proportional timing within each scene. Quality checks flag truncated audio, duplicate scene narration, reused identical media, gaps, unexpected black intervals, silence of at least three seconds, missing subtitles and duration errors. They cannot judge aesthetics or word-level lip sync.
 

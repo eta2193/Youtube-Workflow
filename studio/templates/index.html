@@ -13,7 +13,7 @@
 {% for source in sources %}<option>{{source}}</option>{% endfor %}</select></label>
 <label>Script<select name="writer"><option value="ollama">Write with Ollama</option><option value="extract" {% if config.writer=="extract" %}selected{% endif %}>Read source in order</option></select></label>
 {% for field,label,options in [('voice','Narrator',voices),('visual','Visual style',['Sourced','Library','Editorial','Print','Diffusion']),('resolution','Resolution',sizes),('automation','Automation',['Automatic','Review script'])] %}
-<label>{{label}}{% if field=='resolution' %} · {{config.fps}} fps{% endif %}<select name="{{field}}">{% for value in options %}<option value="{{value}}"{% if value==config[field] %} selected{% endif %}>{{"Atlas" if value=="atlas" else value}}</option>{% endfor %}</select></label>
+<label>{{label}}{% if field=='resolution' %} · {{config.fps}} fps{% endif %}<select name="{{field}}">{% for value in options %}<option value="{{value}}"{% if value==config[field] %} selected{% endif %}>{{value.replace("supertonic-m","Supertonic M") if field=="voice" and value.startswith("supertonic-") else "Atlas" if value=="atlas" else value}}</option>{% endfor %}</select></label>
 {% endfor %}
 <small class="wide">Sourced searches online for existing media and checks your cleared library. Library keeps the search local. Editorial, Print and Diffusion allow generated visuals.</small>
 <button type="submit">Create video →</button>
@@ -27,7 +27,13 @@
 <p>Two minutes of narration from the included script. The first run downloads a voice.</p>
 <button id="demo" type="button" class="secondary">Load example</button>
 </article>
-<h2>Listen to Atlas</h2>
+<h2>Compare narrators</h2>
+<p>Supertonic 3 runs on the CPU. All three voices share a 400 MB model.</p>
+{% for style in ["m1", "m3", "m5"] %}
+<label>Supertonic {{style|upper}}
+<audio controls preload="none" src="/static/supertonic-{{style}}.mp3"></audio></label>
+{% endfor %}
+<h3>Atlas</h3>
 <audio controls preload="none" aria-label="Atlas narration preview" src="/static/atlas.mp3"></audio>
 <p>Atlas uses a 4.5 GB model. Narration can take several minutes per scene on a CPU.</p>
 <h2>Local setup</h2>

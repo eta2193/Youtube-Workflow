@@ -11,11 +11,17 @@ PIPER = {
     "ljspeech": "3dfb4b759d8be032a4903a9538d128b0fda2a06ab1de6cbc2d93a97e2dd83dba",
     "lessac": "9e3febfacf0abf4270172d2958bcec246032b7e88efc2720840cc80c93de334e",
 }
-SAMPLE_RATES = {"atlas": 24000, **dict.fromkeys(PIPER, 22050)}
+FAST = {"supertonic-m1": "M1", "supertonic-m3": "M3", "supertonic-m5": "M5"}
+SAMPLE_RATES = {**dict.fromkeys(FAST, 44100), "atlas": 24000, **dict.fromkeys(PIPER, 22050)}
 VOICES = tuple(SAMPLE_RATES)
 
 
 def install(name):
+    if name in FAST:
+        from .fast_voice import install_model
+
+        return install_model(MODELS)
+
     if name == "atlas":
         from .atlas import install_model
 
@@ -46,6 +52,11 @@ def install(name):
 
 
 def speaker(name):
+    if name in FAST:
+        from .fast_voice import FastVoice
+
+        return FastVoice(install(name), FAST[name])
+
     if name == "atlas":
         from .atlas import Atlas
 

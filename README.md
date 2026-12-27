@@ -217,7 +217,15 @@ For an episode, set of stills, or exported comic pages, put the files together i
 }
 ```
 
-The optional legacy styles use tag matching and can loop short stock footage without audio. Keep trailer files marked with `"kind": "trailer"` so they are excluded from these styles. **Editorial** and **Print** use locally drawn title cards for unmatched scenes. These are stylized illustrations with recurring layouts. Provide topic-specific assets when accurate depictions matter.
+The optional legacy styles use tag matching and can loop short stock footage without audio. Keep trailer files marked with `"kind": "trailer"` so they are excluded from these styles. **Editorial** and **Print** draw simple text-free illustrations for unmatched scenes. Headings remain available on thumbnails. To replace older slide graphics, restart at **assets**. Use **Sourced** or **Library** for essays that require specific people, objects or scenes. Both pause on coverage gaps.
+
+### Framing still photographs
+
+Add an optional `"focus": [0.50, 0.32, 1.2]` to an individual photo’s sidecar, such as `portrait.jpg.json`. The first two numbers locate the subject from the left and top edges on a scale of 0 to 1. The third is magnification from 1 to 10. FFmpeg fills the frame, centres the crop as close as possible to this point and holds it still. Large crops reduce effective detail, even on a 4K timeline. Review faces and objects in the output. Collection defaults ignore focus. Leave this field out to retain the usual framing for complete comic panels and other library images.
+
+For a comparison of up to six seconds, the editor can combine two individually framed photos with separate character matches into one split screen. The **Character matches** report distinguishes these from shared source frames. The editor preserves the cut order if combining shots would repeat an adjacent photo. Both files count toward repetition limits and receive credits. Restart at **assets** after changing sidecars.
+
+The two-minute Doom and Stark test used a manually researched script and 39 curated photographs across 48 shots. It tested M1 narration, timed cuts, paired portraits, subtitles and 4K60 output. The selection and framing were supervised. This test does not establish unattended sourcing of film footage.
 
 For local AI images, run AUTOMATIC1111 Stable Diffusion WebUI with `--api` on loopback port 7860, load a checkpoint compatible with your hardware and select **Diffusion**. The studio sends unmatched scene prompts to the local txt2img endpoint and caches generated images and sidecars. Check the checkpoint license before release. This optional server and its weights are installed separately. [WebUI API](https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/API)
 

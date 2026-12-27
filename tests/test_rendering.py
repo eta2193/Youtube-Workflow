@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 
 from PIL import Image
 
-from studio import encoding, quality, render, scout, web, workflow
+from studio import assets, encoding, metadata, quality, render, scout, web, workflow
 from studio.common import save
 
 
@@ -35,10 +35,113 @@ class RenderingTest(unittest.TestCase):
             self.assertEqual(response.mimetype, "text/vtt")
             self.assertEqual(response.data, b"WEBVTT\n\n1\n00:00:01.500 --> 00:00:03.000\n1,200\n")
 
+    def test_fallback_graphics_have_no_script_or_heading(self):
+        scene = {"title": "Chapter", "text": "Do not put this on screen"}
+        with patch.object(
+            assets, "font", side_effect=AssertionError("text in illustration")
+        ):
+            for visual in ("Editorial", "Print"):
+                for topic in ("Moon", "Hills"):
+                    assets.artwork({"topic": topic, "visual": visual}, scene, 0)
+
+    def test_photo_comparison_framing_credits_and_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            config = self.config | {"resolution": "320x180", "topic": "Portraits"}
+
+            def photo(color):
+                path = folder / (color + ".png")
+                Image.new("RGB", (120, 240), color).save(path)
+                return {
+                    "asset": str(path),
+                    "credit": {"source": color, "license": "Owned"},
+                }
+
+            shot = dict(
+                photo("red"),
+                beside=photo("blue"),
+                frames=12,
+                motion="hold",
+                transition="cut",
+            )
+            name = render.segment(folder, config, shot)
+            self.assertEqual(render.frames(folder / name), 12)
+            frame = subprocess.check_output(
+                [
+                    "ffmpeg",
+                    "-v",
+                    "error",
+                    "-i",
+                    str(folder / name),
+                    "-frames:v",
+                    "1",
+                    "-pix_fmt",
+                    "rgb24",
+                    "-f",
+                    "rawvideo",
+                    "-",
+                ]
+            )
+            self.assertGreater(frame[0], 230)
+            self.assertGreater(frame[-1], 230)
+            scene = dict(shot, text="Compare.", chapter=0, title="View", start=0)
+            with patch.object(metadata, "thumbnails"):
+                info = metadata.create(folder, config, {"sources": []}, [scene])
+            for color in ("red", "blue"):
+                self.assertIn(color + " — Owned", info["description"])
+            shot["beside"]["credit"]["focus"] = [0.7, 0.1, 1.4]
+            self.assertNotEqual(name, render.segment(folder, config, shot))
+            shot["beside"]["credit"]["license"] = "unknown"
+            with self.assertRaisesRegex(ValueError, "credited"):
+                render.segment(folder, config, shot)
+            shot["beside"] = photo("green") | {"asset": "trailer.mp4"}
+            with self.assertRaisesRegex(ValueError, "credited"):
+                render.segment(folder, config, shot)
+            with self.assertRaisesRegex(ValueError, "focus"):
+                render.photo_filter({"focus": [0, 0, 0]}, 320, 180)
+
+    def test_repetition_checks_both_sides_of_a_comparison(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(quality, "inspect_audio", return_value=10),
+        ):
+            folder = Path(tmp)
+            config = self.config | {"minutes": 1, "voice": "supertonic-m1"}
+            (folder / "voice.wav").write_bytes(b"speech")
+            photos = []
+            for name in ("one.jpg", "two.jpg", "three.jpg"):
+                path = folder / name
+                path.write_bytes(name.encode())
+                photos.append(
+                    {"asset": str(path), "credit": {"source": name, "license": "Owned"}}
+                )
+            one, two, three = photos
+            pair = dict(one, beside=two, transition="cut", frames=1800)
+            follow = dict(three, transition="cut", frames=1800)
+            scene = {
+                "text": "Test",
+                "audio": "voice.wav",
+                "samples": 10,
+                "frames": 3600,
+                "transition": "cut",
+                "start": 0,
+                "end": 60,
+                "shots": [pair, follow],
+            }
+            quality.inspect_scenes(folder, config, [scene])
+            follow.update(two)
+            with self.assertRaisesRegex(ValueError, "repetition"):
+                quality.inspect_scenes(folder, config, [scene])
+            pair["beside"] = one
+            with self.assertRaisesRegex(ValueError, "same photo"):
+                quality.inspect_scenes(folder, config, [scene])
+
     def test_probe_checks_driver_at_target_size(self):
         with (
             patch.object(encoding, "command", return_value="h264_nvenc h264_qsv"),
-            patch.object(subprocess, "run", side_effect=[Mock(returncode=1), Mock(returncode=0)]) as run,
+            patch.object(
+                subprocess, "run", side_effect=[Mock(returncode=1), Mock(returncode=0)]
+            ) as run,
         ):
             self.assertEqual(encoding.select(self.config, self.log), "h264_qsv")
             self.assertIn("color=size=3840x2160:rate=60", run.call_args.args[0])

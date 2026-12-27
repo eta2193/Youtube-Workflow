@@ -82,7 +82,7 @@ def draw_space(image, draw, seed, index, cx, cy, ink, accent, rng):
     for _ in range(470):
         x, y = rng.randrange(1280), rng.randrange(720)
         r = rng.choice((0.5, 0.7, 1, 1.5))
-        if x > 700 or y < 110 or y > 620:
+        if cx == 640 or x > 700 or y < 110 or y > 620:
             draw.ellipse((x - r, y - r, x + r, y + r), fill=rng.choice((accent, ink)))
     for r in (282, 305, 392):
         draw.arc((cx - r, cy - r, cx + r, cy + r), 218, 480, accent, width=1)
@@ -106,6 +106,8 @@ def artwork(config, scene, index, thumbnail=False):
     image = Image.new("RGB", (1280, 720), base)
     draw = ImageDraw.Draw(image)
     cx, cy = rng.randrange(905, 999), rng.randrange(304, 415)
+    if not thumbnail:
+        cx, cy = 640, 360
     topic = terms(config["topic"] + " " + scene["title"])
     space = {
         "astronomy",
@@ -127,16 +129,15 @@ def artwork(config, scene, index, thumbnail=False):
         draw_space(image, draw, seed, index, cx, cy, ink, accent, rng)
     else:
         draw_landscape(image, draw, cx, cy, ink, rng)
+    if not thumbnail:
+        return image
     draw.line((85, 144, 165, 144), fill=accent, width=5)
-    label = scene["title"] if thumbnail else config["topic"]
+    label = scene["title"]
     draw.text((85, 168), textwrap.shorten(label.upper(), 40, placeholder="…"), accent, font(23, True))
-    heading = config["topic"] if thumbnail else scene["title"]
+    heading = config["topic"]
     lines = textwrap.wrap(heading, 17, max_lines=3, placeholder="…")
     size = min(66, int(588 * 60 / max(font(60, True).getlength(line) for line in lines)))
     draw.multiline_text((80, 225), "\n".join(lines), ink, font(size, True), spacing=10)
-    if not thumbnail:
-        caption = textwrap.wrap(scene["text"], 47, max_lines=3, placeholder="…")
-        draw.multiline_text((85, 487), "\n".join(caption), ink, font(23), spacing=7)
     return image
 
 
@@ -160,6 +161,7 @@ def inventory():
             if TRAILER.search(path.stem.replace("_"," ")):
                 meta["kind"]="trailer"
         if sidecar.name == "collection.json":
+            meta.pop("focus", None)
             # A work-level cast list is not evidence about individual frames.
             meta.pop("characters",None)
             meta.pop("character_windows",None)

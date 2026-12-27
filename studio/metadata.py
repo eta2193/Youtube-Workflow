@@ -31,7 +31,11 @@ def create(folder, config, research, scenes):
                 continue
             if shot.get("clip_audio", "mute") != "mute":
                 credits.add(f"Sound · {meta['source']} — {meta['audio']['license']}")
-            credits.add(" — ".join(filter(None, [meta.get("author"), meta["source"], meta["license"]])))
+            for item in (shot, shot.get("beside")):
+                if item:
+                    photo = item["credit"]
+                    fields = [photo.get("author"), photo["source"], photo["license"], photo.get("link")]
+                    credits.add(" — ".join(filter(None, fields)))
     credits = sorted(credits)
     if any("shots" in scene for scene in scenes):
         credits.append("Visuals edited for timing, framing and transitions.")

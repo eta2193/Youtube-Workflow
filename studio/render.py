@@ -6,7 +6,7 @@ import time
 import wave
 
 from . import clip_audio, encoding, trailers
-from .assets import VIDEOS
+from .assets import IMAGES, VIDEOS
 from .common import ROOT, command, save
 from .narration import inspect_audio
 from .voices import SAMPLE_RATES
@@ -43,10 +43,53 @@ def frames(path):
     return int(probe(path)["streams"][0]["nb_frames"])
 
 
+def focus(shot):
+    return shot.get("focus", shot.get("credit", {}).get("focus"))
+
+
+def photo_filter(shot, width, height):
+    """Frame one photograph around a normalized point, clamping crops at the edges."""
+    point = focus(shot)
+    if point is None:
+        point = (0.5, 0.5, 1)
+    if not isinstance(point, (list, tuple)) or len(point) != 3 or not all(
+        type(v) in (int, float) for v in point
+    ):
+        raise ValueError("Photo focus requires [x, y, zoom]")
+    x, y, zoom = point
+    if not (0 <= x <= 1 and 0 <= y <= 1 and 1 <= zoom <= 10):
+        raise ValueError("Photo focus must be within the frame and zoom within 1–10")
+    return (
+        f"crop=w='min(iw,ih*{width}/{height})/{zoom}':h='min(ih,iw*{height}/{width})/{zoom}':"
+        f"x='iw*{x}-ow/2':y='ih*{y}-oh/2',scale={width}:{height}:flags=lanczos,setsar=1,format=yuv420p"
+    )
+
+
+def paired_photo(shot):
+    from .broll import cleared
+
+    other = shot.get("beside")
+    if other is None:
+        return None
+    for item in (shot, other):
+        meta = item.get("credit", {})
+        if (
+            (ROOT / item["asset"]).suffix.lower() not in IMAGES
+            or trailers.is_trailer(meta)
+            or not cleared(meta)
+            or not meta.get("source")
+            or not meta.get("license")
+            or item.get("source_label")
+        ):
+            raise ValueError("Comparisons require two credited, permitted still images")
+    return ROOT / other["asset"]
+
+
 def segment(folder, config, scene, encoder=encoding.CPU):
     path = ROOT / scene["asset"]
     w, h = map(int, config["resolution"].split("x"))
     fps, count = config["fps"], scene["frames"]
+    other = paired_photo(scene)
     key = (
         scene["asset"],
         path.stat().st_mtime_ns,
@@ -63,6 +106,12 @@ def segment(folder, config, scene, encoder=encoding.CPU):
         "fit-v3",
         encoding.options(encoder, fps),
     )
+    if other or focus(scene) is not None or scene["motion"] == "hold":
+        right = None
+        if other:
+            stat = other.stat()
+            right = (str(other), stat.st_mtime_ns, stat.st_size, focus(scene["beside"]))
+        key = (focus(scene), right, *key)
     name = hashlib.sha256(str(key).encode()).hexdigest() + ".mp4"
     dest = folder / name
     if dest.exists():
@@ -81,6 +130,18 @@ def segment(folder, config, scene, encoder=encoding.CPU):
         else:
             inputs = ["-stream_loop", "-1", *inputs]
         filters = f"fps={fps},{fit}"
+    elif other or focus(scene) is not None or scene["motion"] == "hold":
+        if other:
+            inputs.extend(["-i", str(other)])
+            left = w // 4 * 2
+            filters = (
+                f"[0:v]{photo_filter(scene, left, h)}[left];"
+                f"[1:v]{photo_filter(scene['beside'], w-left, h)}[right];"
+                "[left][right]hstack=inputs=2"
+            )
+        else:
+            filters = photo_filter(scene, w, h)
+        filters += f",loop=loop=-1:size=1:start=0,settb=1/{fps},setpts=N"
     else:
         if "offset" in scene:
             # Preserve complete panels and portraits against a defocused copy of the same still.
@@ -103,7 +164,9 @@ def segment(folder, config, scene, encoder=encoding.CPU):
     if scene["transition"] == "fade":
         filters += f",fade=t=in:s=0:n={max(1, min(count // 3, round(fps * 0.35)))}"
     video_filters = ["-vf", filters]
-    if scene.get("source_label"):
+    if other:
+        video_filters = ["-filter_complex_threads", "2", "-filter_complex", filters + "[v]", "-map", "[v]"]
+    elif scene.get("source_label"):
         card = dest.with_suffix(".credit.png")
         trailers.credit_card(card, scene["source_label"], w, h)
         inputs.extend(["-i", str(card)])

@@ -26,6 +26,8 @@ FILES = {
     "subtitles.srt",
     "metadata.json",
     "description.txt",
+    "script.md",
+    "credits.txt",
     "quality.json",
     "render-stats.json",
     "script.json",

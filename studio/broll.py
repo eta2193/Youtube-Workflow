@@ -190,6 +190,43 @@ def build_index(report, catalog, config, log):
     return model, rows
 
 
+def pair_comparisons(scenes, matches, fps):
+    """Combine short comparisons only when each portrait has an explicit focal point."""
+    for match in matches:
+        if match["intent"] != "sequence" or match["result"] != "separate":
+            continue
+        i = match["scene"] - 1
+        shots = scenes[i]["shots"]
+        if len(shots) != 2 or len(match["requested"]) != 2:
+            continue
+        if any(
+            (ROOT / shot["asset"]).suffix.lower() not in assets.IMAGES
+            or shot["credit"].get("focus") is None
+            or shot["credit"].get("kind") == "comic"
+            or len(shot["evidence"]) != 1
+            for shot in shots
+        ):
+            continue
+        left, right = shots
+        duration = left["frames"] + right["frames"]
+        if duration > 6 * fps:
+            continue
+        # Extending either portrait must not repeat the image at a neighbouring cut.
+        before = scenes[i - 1].get("shots", []) if i else []
+        after = scenes[i + 1].get("shots", []) if i + 1 < len(scenes) else []
+        if before and right["asset"] in (
+            before[-1]["asset"], before[-1].get("beside", {}).get("asset")
+        ):
+            continue
+        if after and left["asset"] == after[0]["asset"]:
+            continue
+        beside = {k: right[k] for k in ("asset", "credit", "evidence")}
+        scenes[i]["shots"] = [dict(left, frames=duration, motion="hold", beside=beside)]
+        match["result"] = "split screen"
+        for entry in match["shots"]:
+            entry["frames"] = duration
+
+
 def allocate(folder, config, scenes, report, catalog, log, estimate=False):
     model, rows = build_index(report, catalog, config, log)
     matrix = np.stack([row["vector"] for row in rows]) if model and rows else None
@@ -419,6 +456,7 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
             )
         if shots:
             scene.update(shots=shots, asset=shots[0]["asset"], credit=shots[0]["credit"])
+    pair_comparisons(scenes, matches_log, fps)
     save(folder / "clips.json", {"estimated": estimate, "clips": clip_log})
     save(folder / "characters.json", {"estimated": estimate, "fps": fps, "scenes": matches_log})
     if matches_log:

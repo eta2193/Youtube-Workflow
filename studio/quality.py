@@ -8,7 +8,7 @@ from . import moments, trailers
 from .assets import VIDEOS
 from .common import ROOT, save
 from .narration import inspect_audio
-from .render import captions, probe
+from .render import captions, paired_photo, probe
 from .voices import SAMPLE_RATES
 
 
@@ -24,7 +24,7 @@ def inspect_scenes(folder, config, scenes):
     audio = set()
     assets = {}
     uses = Counter()
-    previous = None
+    previous = set()
     durations = {}
     windows = {}
     previous_video = None
@@ -73,7 +73,7 @@ def inspect_scenes(folder, config, scenes):
                 if moments.overlaps(windows.get(key, []), offset, offset + duration):
                     raise ValueError("Repeated video excerpt")
                 windows.setdefault(key, []).append((offset, offset + duration))
-                if key == previous and (
+                if key in previous and (
                     not previous_video
                     or previous_video[0] == shot.get("cut")
                     or abs(previous_video[1] - offset) < 0.1
@@ -83,9 +83,18 @@ def inspect_scenes(folder, config, scenes):
             else:
                 previous_video = None
                 uses[key] += 1
-            if (key == previous and previous_video is None) or uses[key] > 2:
+            current = {key}
+            other = paired_photo(shot)
+            if other:
+                if other not in assets:
+                    assets[other] = digest(other)
+                if assets[other] == key:
+                    raise ValueError("Both sides of the comparison show the same photo")
+                current.add(assets[other])
+                uses[assets[other]] += 1
+            if (current & previous and previous_video is None) or any(uses[k] > 2 for k in current):
                 raise ValueError(f"Excessive visual repetition at scene {i + 1}")
-            previous = key
+            previous = current
     if abs(end - config["minutes"] * 60) > 0.01:
         raise ValueError("Storyboard misses duration target")
     return reviews

@@ -26,11 +26,11 @@ class CharacterTest(unittest.TestCase):
         }
         self.cast = scout.resolve(self.config, [], [])[0]["cast"]
 
-    def choose(self, line, labels):
+    def choose(self, line, labels, *, frames=481, focused=False):
         scene = {
             "text": line,
             "title": "Rivals",
-            "frames": 481,
+            "frames": frames,
             "motion": "push",
             "transition": "cut",
             "start": 0,
@@ -45,12 +45,14 @@ class CharacterTest(unittest.TestCase):
                     "characters": names,
                     "license": "Owned",
                     "source": "fixture",
+                    **({"focus": [0.5, 0.4, 1]} if focused else {}),
                 },
             )
             for i, names in enumerate(labels)
         ]
         broll.allocate(self.folder, self.config, [scene], report, catalog, Mock())
-        self.assertEqual(sum(s["frames"] for s in scene["shots"]), 481)
+        self.assertEqual(sum(s["frames"] for s in scene["shots"]), frames)
+        self.shots = scene["shots"]
         return read(self.folder / "characters.json")["scenes"][0]
 
     def test_together_prefers_shared_frame(self):
@@ -65,6 +67,17 @@ class CharacterTest(unittest.TestCase):
         self.assertEqual(result["requested"], [REED, DOOM])
         self.assertEqual(result["intent"], "sequence")
         self.assertEqual([list(s["evidence"]) for s in result["shots"]], [[REED], [DOOM]])
+
+    def test_split_short_comparisons_only_with_framed_portraits(self):
+        line = "Unlike Mr. Fantastic, Victor von Doom seeks control."
+        result = self.choose(line, [[DOOM], [REED]], frames=241, focused=True)
+        self.assertEqual(result["result"], "split screen")
+        self.assertEqual([s["frames"] for s in result["shots"]], [241, 241])
+        self.assertEqual(len(self.shots), 1)
+        self.assertEqual(self.shots[0]["evidence"], {REED: "annotated"})
+        self.assertEqual(self.shots[0]["beside"]["evidence"], {DOOM: "annotated"})
+        self.assertEqual(self.choose(line, [[DOOM], [REED]], frames=241)["result"], "separate")
+        self.assertEqual(self.choose(line, [[DOOM], [REED]], focused=True)["result"], "separate")
 
     def test_pair_fallback(self):
         result = self.choose("Doom and Reed meet.", [[REED], [DOOM]])

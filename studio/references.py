@@ -167,6 +167,7 @@ def rules():
 def searches(query):
     q = quote_plus(query)
     return {
+        "YouTube": "https://www.youtube.com/results?search_query=" + q,
         "X": "https://x.com/search?f=media&q=" + q,
         "Reddit": "https://www.reddit.com/search/?q=" + q,
         "Instagram": "https://www.google.com/search?q=site%3Ainstagram.com+" + q,
@@ -240,6 +241,7 @@ def social_search(config, event, provider):
 
 
 def add_leads(config, works, plan, warnings):
+    from . import trailers, watch
     from .scout import candidate
 
     index = rules()
@@ -309,6 +311,26 @@ def add_leads(config, works, plan, warnings):
                     warnings.append(
                         f"{provider} search unavailable for {event['label']}. Use a post link or file."
                     )
+    if config.get("video_search", False):
+        queries = [(e["work"], e["query"], e) for e in events[:3]]
+        queries.extend(
+            (w["name"], w["name"] + " official trailer", None) for w in works if w["kind"] == "film"
+        )
+        for work, query, event in queries[:5]:
+            try:
+                for record in watch.search(query):
+                    trailer = bool(trailers.TRAILER.search(record["label"]))
+                    # A trailer search result still needs publisher and shot verification.
+                    if not event and not trailer:
+                        continue
+                    add(work, record, event, social=True)
+                    leads[-1]["kind"] = "trailer_candidate" if trailer else "watch"
+                    if trailer:
+                        leads[-1]["moment"] = ""
+            except (ValueError, OSError) as exc:
+                warnings.append(f"YouTube · {query[:90]} · {exc}")
+                # Don't repeatedly retry a provider that is blocking this job.
+                break
     unique = list({c["id"]: c for c in leads}.values())
     for p in plan:
         if p.get("moment"):
@@ -328,15 +350,26 @@ def ingest(config, meta, stream=None, url="", library=None):
     from . import assets, broll, trailer_import, trailers
     from .common import save
 
-    if bool(stream) == bool(url):
-        raise ValueError("Supply one file or one direct media URL.")
+    if stream and url:
+        raise ValueError("Choose either a file or direct media URL.")
+    if not stream and not url and meta.get("kind") != "footage":
+        raise ValueError("Supply an image file or direct photo URL.")
     if meta.get("approved") is not True or not broll.cleared(meta):
         raise ValueError("Confirm the depicted moment and usage basis.")
     for name in ("work", "source", "license", "label"):
         if not meta.get(name, "").strip() or len(meta[name]) > 500 or "\n" in meta[name]:
             raise ValueError("Missing or invalid " + name)
     source = public_page(meta["source"])
-    if source.hostname in POST_HOSTS:
+    if (not stream and not url) or source.hostname in (
+        "www.youtube.com",
+        "youtube.com",
+        "m.youtube.com",
+        "youtu.be",
+    ):
+        from .watch import canonical
+
+        meta = meta | {"source": canonical(meta["source"])}
+    elif source.hostname in POST_HOSTS:
         meta = meta | {"source": "https://" + source.hostname + source.path}
     elif source.query or source.fragment:
         raise ValueError("Use a public source permalink without tracking or access parameters.")
@@ -370,8 +403,12 @@ def ingest(config, meta, stream=None, url="", library=None):
                 raise ValueError("Select a source interval between 0.75 and 5 seconds.")
             credit["window"] = [start, end]
         elif credit.get("moment") or credit.get("cue"):
-            raise ValueError("Mark the start and end of the relevant video excerpt.")
-        return trailer_import.store_video(credit, stream, url)
+            if not config.get("vision", True):
+                raise ValueError("Set a source interval or enable vision to select an excerpt.")
+            credit["visual_target"] = meta["label"]
+            # A file-wide cast list cannot label every automatic window.
+            credit.pop("characters", None)
+        return trailer_import.store_video(credit, stream, url, music_free=meta.get("music_free"))
     if meta["kind"] != "photo":
         raise ValueError("Select photo or video.")
     for name, effect in (("focus", "zoom"), ("circle", "circle")):

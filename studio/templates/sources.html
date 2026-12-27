@@ -2,7 +2,7 @@
 {% block content %}
 <a href="/jobs/{{name}}">← Back to production</a>
 <h1>Visual sources</h1>
-<p><a href="{{url_for('references',job=name)}}">Add a social photo or clip</a> · <a href="/trailers">Import an official trailer</a></p>
+<p><a href="{{url_for('references',job=name)}}">Import a video link or photo</a> · <a href="/trailers">Import an official trailer</a></p>
 <p>{{data.topic}}</p>
 <p>{{data.candidates|length}} external records · {{data.works|length}} subjects. Public listings and five-second cuts do not grant permission. Check the actual shot, attribution and rights before use. Episode summaries describe the story and can differ from the frame.</p>
 {% for warning in data.warnings %}<p class="error">{{warning}}</p>{% endfor %}
@@ -11,8 +11,8 @@
 <h2>{{m.label}}</h2>
 <p>{{'Required in scenes ' + (m.scenes|join(', ')) if m.scenes else 'Search leads'}} · <a href="{{url_for('references',work=m.work,job=name,moment=m.id)}}">Add exact photo or clip</a></p>
 {% if m.searches %}<p>Search {% for label,url in m.searches.items() %}<a href="{{url}}" target="_blank" rel="noreferrer">{{label}}</a> {% endfor %}</p>{% endif %}
-{% for c in data.candidates if c.moment==m.id and c.work==m.work %}
-<p><a href="{{c.source}}" target="_blank" rel="noreferrer">{{c.author or c.label}}</a> · {% if c.image %}<a href="#c{{c.id}}">Review image</a>{% else %}<a href="{{url_for('references',job=name,source=c.source,work=m.work,moment=m.id)}}">Use post</a>{% endif %}</p>
+{% for c in data.candidates if c.moment==m.id and c.work==m.work and c.kind not in ("trailer_candidate", "watch") %}
+<p><a href="{{c.source}}" target="_blank" rel="noreferrer">{{c.author or c.label}}</a> · {% if c.image %}<a href="#c{{c.id}}">Review image</a>{% else %}<a href="{{url_for('references',job=name,source=c.source,work=m.work,moment=m.id,kind="footage")}}">Import post video</a>{% endif %}</p>
 {% endfor %}
 </article>
 {% endfor %}
@@ -28,7 +28,7 @@
 <details class="step">
 <summary>Scene {{clip.scene}} · {{clip.source_start}}–{{clip.source_end}}s · {{clip.sound}}</summary>
 <p>{{clip.text}}</p><p>{{clip.asset}}</p>
-{% if clip.subtitle_match %}<p>Shared subtitle words · {{clip.subtitle_match|join(", ")}}</p>{% endif %}
+{% if clip.subtitle_match %}<p>Source transcript matches · {{clip.subtitle_match|join(", ")}}</p>{% endif %}
 {% if complete and not clips.estimated %}<a href="/jobs/{{name}}/final.mp4#t={{clip.start}}">Play this moment</a>{% endif %}
 </details>
 {% endfor %}
@@ -65,6 +65,16 @@
 {% set group=data.candidates|selectattr('work','equalto',item.name)|list %}
 {% for c in group if c.kind=='trailer' %}
 <p><a href="{{c.source}}" target="_blank" rel="noreferrer">Official trailer {{loop.index}}</a> · <a href="{{url_for('trailers',work=item.name,source=c.source)}}">Import this trailer</a></p>
+{% endfor %}
+{% for c in group if c.kind in ("watch", "trailer_candidate") %}
+<div class="step" id="c{{c.id}}">
+<a href="{{c.source}}" target="_blank" rel="noreferrer">{{c.label}}</a> · {{c.author or "Verify uploader"}}
+{% if c.kind == "trailer_candidate" %}
+<a href="{{url_for('trailers',work=item.name,source=c.source)}}">Check publisher and import trailer</a>
+{% else %}
+<a href="{{url_for('references',job=name,work=item.name,source=c.source,kind='footage',moment=c.moment,unverified=1)}}">Review and download clip</a>
+{% endif %}
+</div>
 {% endfor %}
 {% for c in group if c.image %}
 <div class="step" id="c{{c.id}}">

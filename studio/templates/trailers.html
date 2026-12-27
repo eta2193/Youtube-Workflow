@@ -2,7 +2,7 @@
 {% block content %}
 <a href="/">← Studio</a>
 <h1>Import an official trailer</h1>
-<p>Use a publisher download or a file you can lawfully use. A watch page is a source credit, not a video download. The studio keeps the imported trailer in your local library for future reviews.</p>
+<p>Use the official watch page as the source and leave the file and direct download blank for yt-dlp. By default the downloader selects a separate picture stream without audio. You may also supply a local file. The studio keeps the imported trailer in your local library for future reviews.</p>
 <form class="panel grid" method="post" enctype="multipart/form-data">
 <input type="hidden" name="token" value="{{token}}">
 <label>Film title as listed in the source report<input required name="work" value="{{work}}"></label>
@@ -14,10 +14,10 @@
 <textarea name="notes" maxlength="500" placeholder="Describe a specific shot, costume or comparison you have checked."></textarea></label>
 <label>Local video, up to 512 MiB<input name="video" type="file" accept=".mp4,.webm,.mov,.mkv"></label>
 <label>Or direct HTTPS download<input name="download" type="url"></label>
-<label class="wide"><input type="checkbox" name="music_free"> For a download, I confirm the direct file is authorized and contains no music.</label>
+<label class="wide"><input type="checkbox" name="music_free"> I verified that this source contains no music. Allow a combined file if no separate video stream is available. Required for direct downloads.</label>
 <label>Optional reviewed shot start (seconds)<input name="start" type="number" step="0.001" min="0"></label>
 <label>End (1–3 seconds later)<input name="end" type="number" step="0.001" min="0"></label>
-<label>Matching subtitles (UTF-8)<input name="captions" type="file" accept=".srt"></label>
+<label>Source timing for quoted dialogue only (optional SRT)<input name="captions" type="file" accept=".srt"></label>
 <label>Dialogue usage basis, if applicable<input name="audio_license"></label>
 <label class="wide"><input type="checkbox" name="dialogue_only"> The entire first audio track is cleared isolated dialogue with no music or effects, and the SRT is accurate. Allow exact quoted lines.</label>
 <small class="wide">Otherwise the importer discards all audio. Never enter private terms, access tokens or credentials in public credits.</small>

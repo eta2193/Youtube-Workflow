@@ -16,7 +16,7 @@ class RenderingTest(unittest.TestCase):
         self.config = {"minutes": 60, "fps": 60, "resolution": "3840x2160", "encoder": "auto"}
         self.log = Mock()
 
-    def test_studio_preview_has_captions_and_stats(self):
+    def test_studio_preview_has_no_captions_even_for_old_jobs(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(workflow, "JOBS", Path(tmp)):
             folder = Path(tmp) / "finished"
             folder.mkdir()
@@ -30,10 +30,10 @@ class RenderingTest(unittest.TestCase):
             page = client.get("/jobs/finished")
             self.assertIn(b"60 fps", page.data)
             self.assertIn(b"/jobs/finished/render-stats.json", page.data)
-            self.assertIn(b"/jobs/finished/subtitles.vtt", page.data)
-            response = client.get("/jobs/finished/subtitles.vtt")
-            self.assertEqual(response.mimetype, "text/vtt")
-            self.assertEqual(response.data, b"WEBVTT\n\n1\n00:00:01.500 --> 00:00:03.000\n1,200\n")
+            self.assertNotIn(b"<track", page.data)
+            self.assertNotIn(b"subtitles", page.data)
+            for ext in ("vtt", "srt"):
+                self.assertEqual(client.get(f"/jobs/finished/subtitles.{ext}").status_code, 404)
 
     def test_fallback_graphics_have_no_script_or_heading(self):
         scene = {"title": "Chapter", "text": "Do not put this on screen"}
@@ -198,10 +198,13 @@ class RenderingTest(unittest.TestCase):
         streams = [
             video,
             {"codec_type": "audio", "duration": "3600"},
-            {"codec_type": "subtitle", "duration": "3600"},
         ]
         with patch.object(quality, "probe", return_value={"streams": streams}):
             quality.verify_tracks("movie", self.config)
+            streams.append({"codec_type": "subtitle", "duration": "3600"})
+            with self.assertRaisesRegex(ValueError, "subtitle"):
+                quality.verify_tracks("movie", self.config)
+            streams.pop()
             for change in (
                 {"avg_frame_rate": "60000/1001"},
                 {"duration": "3600.01"},

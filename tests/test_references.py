@@ -172,6 +172,7 @@ class ReferenceTest(unittest.TestCase):
             patch.object(scout, "gallery", return_value=[]),
             patch.object(scout, "wikipedia", return_value=[]),
             patch.object(references, "social_search", side_effect=ValueError),
+            patch("studio.watch.search", return_value=[]),
         ):
             report = scout.discover(
                 self.folder, self.config | {"visual": "Sourced"}, [self.scene(REVEAL)], self.log

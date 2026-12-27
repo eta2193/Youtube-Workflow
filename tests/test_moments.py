@@ -124,6 +124,9 @@ class MomentTest(unittest.TestCase):
             scene.update(audio=path.name, samples=48000)
         render.render(self.folder, config, scenes, Mock())
         self.assertEqual(quality.check(self.folder, config, scenes, Mock())["frames"], 240)
+        self.assertFalse((self.folder / "subtitles.srt").exists())
+        streams = render.probe(self.folder / "final.mp4")["streams"]
+        self.assertEqual([s["codec_type"] for s in streams], ["video", "audio"])
         audio = subprocess.check_output(
             [
                 "ffmpeg",

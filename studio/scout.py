@@ -425,7 +425,8 @@ def discover(folder, config, scenes, log=print):
     fingerprint = hashlib.sha256(
         repr(
             (
-                "scout-v8",
+                "scout-v9",
+                config.get("video_search", False),
                 config.get("social_search", True),
                 config.get("stock_video", False),
                 config["topic"],

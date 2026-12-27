@@ -1,7 +1,6 @@
 import hashlib
 import json
 import shutil
-import textwrap
 import time
 import wave
 
@@ -17,20 +16,6 @@ def stamp(t):
     hours, seconds = divmod(seconds, 3600)
     minutes, seconds = divmod(seconds, 60)
     return f"{hours:02}:{minutes:02}:{seconds:02},{ms:03}"
-
-
-def captions(scenes):
-    cues = []
-    for scene in (span for s in scenes for span in trailers.spans(s)):
-        lines = textwrap.wrap(scene["text"], 41)
-        groups = ["\n".join(lines[i : i + 2]) for i in range(0, len(lines), 2)]
-        length = sum(map(len, groups))
-        start = scene["start"]
-        for group in groups:
-            end = start + (scene["end"] - scene["start"]) * len(group) / length
-            cues.append(f"{len(cues) + 1}\n{stamp(start)} --> {stamp(end)}\n{group}\n")
-            start = end
-    return "\n".join(cues)
 
 
 def probe(path):
@@ -337,8 +322,6 @@ def assemble(folder, config, scenes, manifest, size, log):
         raise OSError(
             f"Need {required / 2**30:.2f} GiB free to assemble the MP4. Free space and resume to reuse encoded shots."
         )
-    captions_path = folder / "subtitles.srt"
-    captions_path.write_text(captions(scenes), encoding="utf-8")
     tempo = samples / rate / duration
     wav = folder / "speech.wav"
     with wave.open(str(wav), "wb") as out:
@@ -350,7 +333,7 @@ def assemble(folder, config, scenes, manifest, size, log):
             with wave.open(str(path)) as source:
                 out.writeframesraw(source.readframes(scene["samples"]))
     tmp = folder / "final.partial.mp4"
-    log("Normalizing speech and muxing subtitles")
+    log("Normalizing speech and muxing video and audio")
     speech = (
         f"atempo={tempo},loudnorm=I=-16:TP=-1.5:LRA=9,aresample=48000,apad,atrim=duration={duration}"
     )
@@ -363,7 +346,7 @@ def assemble(folder, config, scenes, manifest, size, log):
         track = "[mixed]"
         filters = [
             "-filter_complex",
-            f"[1:a]{speech}[voice];[voice][3:a]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.90:level=false:latency=true,atrim=duration={duration}[mixed]",
+            f"[1:a]{speech}[voice];[voice][2:a]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.90:level=false:latency=true,atrim=duration={duration}[mixed]",
         ]
 
     command(
@@ -379,23 +362,16 @@ def assemble(folder, config, scenes, manifest, size, log):
         str(manifest),
         "-i",
         str(wav),
-        "-i",
-        str(captions_path),
         *inputs,
         "-map",
         "0:v:0",
         "-map",
         track,
-        "-map",
-        "2:s:0",
         "-c:v",
         "copy",
         "-movie_timescale",
         str(fps * 1000),
-        "-c:s",
-        "mov_text",
-        "-metadata:s:s:0",
-        "language=eng",
+        "-sn",
         *filters,
         "-c:a",
         "aac",

@@ -1,4 +1,4 @@
-"""Import an authorized local file or a publisher's direct music-free download."""
+"""Import reviewed local videos, public watch pages and direct downloads."""
 
 import hashlib
 import ipaddress
@@ -83,7 +83,7 @@ def download(url, output):
 def ingest(meta, stream=None, url=None, srt=None):
     from .broll import cleared
 
-    if bool(stream) == bool(url):
+    if stream and url:
         raise ValueError("Choose one video file or one authorized direct URL.")
     if url and meta.get("music_free") is not True:
         raise ValueError("Only confirmed music-free direct downloads are supported.")
@@ -101,6 +101,12 @@ def ingest(meta, stream=None, url=None, srt=None):
             raise ValueError(f"Missing or invalid trailer {field}.")
         credit[field] = value
     public_page(credit["source"])
+    if not stream and not url:
+        from .watch import canonical
+
+        credit["source"] = canonical(credit["source"])
+        if meta.get("dialogue_only"):
+            raise ValueError("Watch pages import visuals only. Supply a local file for dialogue.")
     if meta.get("notes"):
         credit["notes"] = meta["notes"].strip()[:500]
     credit["tags"] = [credit["work"], credit["edition"]]
@@ -122,23 +128,29 @@ def ingest(meta, stream=None, url=None, srt=None):
             "dialogue_only": True,
             "license": meta["audio_license"].strip(),
         }
-    return store_video(credit, stream, url, srt, dialogue, "trailers")
+    return store_video(credit, stream, url, srt, dialogue, "trailers", meta.get("music_free"))
 
 
-def store_video(credit, stream, url, srt=None, dialogue=False, collection="references"):
+def store_video(credit, stream, url, srt=None, dialogue=False, collection="references", music_free=False):
     dest = assets.LIBRARY / collection
     dest.mkdir(parents=True, exist_ok=True)
     # Staging outside the scanned library. Ignore all supplied filenames.
     with tempfile.TemporaryDirectory(dir=assets.LIBRARY.parent) as tmp:
         raw = Path(tmp) / "input"
-        with raw.open("wb") as out:
-            if url:
-                download(url, out)
-            else:
-                while chunk := stream.read(256 * 1024):
-                    if out.tell() + len(chunk) > LIMIT:
-                        raise ValueError("Trailer exceeds 512 MiB.")
-                    out.write(chunk)
+        if not stream and not url:
+            from . import watch
+
+            watch.download(credit["source"], raw, music_free)
+            credit["acquisition"] = "yt-dlp"
+        else:
+            with raw.open("wb") as out:
+                if url:
+                    download(url, out)
+                else:
+                    while chunk := stream.read(256 * 1024):
+                        if out.tell() + len(chunk) > LIMIT:
+                            raise ValueError("Video exceeds 512 MiB.")
+                        out.write(chunk)
         with raw.open("rb") as f:
             header = f.read(12)
             f.seek(0)
@@ -205,18 +217,22 @@ def acquire_registered(report, config, log):
     for entry in read(catalog):
         if entry.get("work") not in works or entry.get("approved") is not True:
             continue
-        if any(
-            m.get("kind") == "trailer"
-            and m.get("source") == entry.get("source")
-            and m.get("edition") == entry.get("edition")
-            for _, m in assets.inventory()
-        ):
-            continue
         try:
-            ingest(entry, url=entry["download"])
+            from .watch import canonical
+
+            source = entry["source"] if entry.get("download") else canonical(entry["source"])
+            if any(
+                m.get("kind") == "trailer"
+                and m.get("source") == source
+                and m.get("edition") == entry.get("edition")
+                and m.get("work") == entry["work"]
+                for _, m in assets.inventory()
+            ):
+                continue
+            ingest(entry, url=entry.get("download"))
             log(f"Imported authorized trailer for {entry['work']}")
-        except (OSError, RuntimeError, ValueError, KeyError):
-            log(f"Could not import trailer for {entry['work']}. Check the local catalogue.")
+        except (OSError, RuntimeError, ValueError, KeyError) as exc:
+            log(f"Could not import trailer for {entry['work']}: {exc}")
 
 
 def review_evidence(config, log):

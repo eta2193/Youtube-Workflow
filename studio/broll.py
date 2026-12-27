@@ -86,8 +86,10 @@ def matches(item, path, meta):
 
 def prepare(folder, config, scenes, log):
     report = scout.discover(folder, config, scenes, log)
+    from . import watch
     from .trailer_import import acquire_registered
 
+    watch.acquire_registered(report, config, log)
     if any(trailers.purpose(s["text"]) for s in scenes):
         acquire_registered(report, config, log)
     inventory = assets.inventory()
@@ -143,6 +145,11 @@ def build_index(report, catalog, config, log):
     for path, meta, works in relevant:
         video = path.suffix.lower() in assets.VIDEOS
         detailed = bool(detailed_works.intersection(works))
+        target = meta.get("visual_target")
+        if target and not model:
+            log(f"Cannot locate the requested moment in {path.name} without CLIP or a source interval.")
+            continue
+        target_vector = model.query(target) if target else None
         try:
             windows = [{"offset": 0, "limit": None}]
             has_audio = False
@@ -174,6 +181,12 @@ def build_index(report, catalog, config, log):
                     regions = subset
                     subset = regions[:, 0]
                 vector = vision.normalized(subset.mean(axis=0))
+                if target_vector is not None:
+                    # Reject weak matches even when the file has the right title or event label.
+                    similarity = float(vector @ target_vector)
+                    if similarity < config.get("clip_min", 0.17):
+                        continue
+                    window["target_score"] = similarity
             rows.append(
                 {
                     **window,
@@ -331,6 +344,8 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
             ):
                 continue
             points = similarity * 100 + min(6, len(tags & row["tags"])) * 2.5
+            if "target_score" in row:
+                points += 160 * row["target_score"]
             for group in item.get("distinctions", []):
                 if tags & row["tags"] & set(group):
                     points += 15
@@ -458,6 +473,7 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
                         "source_end": round(end, 4),
                         "sound": shot["clip_audio"],
                         "source_cut": row["cut"],
+                        "target_score": row.get("target_score"),
                         "subtitle_match": sorted(tags & row["cue_terms"]),
                         "start": round(scene.get("start", 0) + sum(s["frames"] for s in shots) / fps, 4),
                     }

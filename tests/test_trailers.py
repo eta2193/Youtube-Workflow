@@ -202,6 +202,8 @@ class TrailerTest(unittest.TestCase):
         render.render(self.folder, self.c, self.scenes, Mock())
         checks = quality.check(self.folder, self.c, self.scenes, Mock())
         self.assertEqual(checks["frames"], 360)
+        self.assertEqual(checks["streams"], ["video", "audio"])
+        self.assertFalse((self.folder / "subtitles.srt").exists())
         audit = trailers.verify_review(self.folder, checks)
         self.assertGreater(audit["clips"][0]["line_start"], 3)
         self.assertIn("Last train home", (self.folder / "trailer-audit.txt").read_text(encoding="utf8"))

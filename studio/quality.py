@@ -8,7 +8,7 @@ from . import moments, trailers
 from .assets import VIDEOS
 from .common import ROOT, save
 from .narration import inspect_audio
-from .render import captions, paired_photo, probe
+from .render import paired_photo, probe
 from .voices import SAMPLE_RATES
 
 
@@ -112,8 +112,6 @@ def inspect_scenes(folder, config, scenes):
 def check(folder, config, scenes, log):
     reviews = inspect_scenes(folder, config, scenes)
     path = folder / "final.mp4"
-    if (folder / "subtitles.srt").read_text(encoding="utf-8") != captions(scenes):
-        raise ValueError("Missing or stale subtitles")
     info, tracks = verify_tracks(path, config)
     video = tracks["video"]
     if int(video["nb_frames"]) != sum(s["frames"] for s in scenes):
@@ -177,7 +175,9 @@ def verify_tracks(path, config):
     info = probe(path)
     tracks = {s["codec_type"]: s for s in info["streams"]}
     target = config["minutes"] * 60
-    for name in ("audio", "video", "subtitle"):
+    if "subtitle" in tracks:
+        raise ValueError("Unexpected subtitle track. Restart render for a caption-free export.")
+    for name in ("audio", "video"):
         if name not in tracks or abs(float(tracks[name]["duration"]) - target) > 0.15:
             raise ValueError(f"Missing {name} or duration mismatch")
     video = tracks["video"]

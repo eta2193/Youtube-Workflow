@@ -1,6 +1,6 @@
 # Fieldnotes · Local documentary studio
 
-Produce a narrated MP4 from a topic or your own text. The default workflow searches English Wikipedia, asks Ollama for a cited outline and individual chapters, narrates in English with Supertonic 3, and renders the video with FFmpeg. Use **Read source in order** to narrate existing material verbatim. Each job also produces subtitles, two thumbnail options, a description, suggested titles, tags, chapter times and an asset ledger.
+Produce a narrated MP4 from a topic or your own text. The default workflow searches English Wikipedia, asks Ollama for a cited outline and individual chapters, narrates in English with Supertonic 3, and renders the video with FFmpeg. Use **Read source in order** to narrate existing material verbatim. Each job also produces two thumbnail options, a description, suggested titles, tags, chapter times and an asset ledger.
 
 The studio runs on your computer. There are no paid AI APIs or subscriptions. Internet access is used for initial installation, online research, visual scouting and explicitly requested YouTube uploads. Search providers receive the relevant names or query terms. For private projects, use local text files with **Library** and preinstalled models.
 
@@ -17,7 +17,7 @@ winget install --id Ollama.Ollama -e
 1. Download and extract the GitHub repository or clone it. A short path such as `C:\Fieldnotes` helps with Windows path limits.
 2. Open Ollama. In a fresh session double-click **setup.cmd**. It creates a virtual environment, installs Python dependencies, checks FFmpeg, fetches the default voice with SHA-256 verification and downloads a local Qwen model. Setup creates a **Fieldnotes** shortcut on your Windows desktop and opens the local studio in your default browser.
 3. Choose **Load example** and **Create video** for the two-minute Moon film. To make your own production, enter a topic, duration of 1–90 minutes, style, narrator, visual treatment, resolution and automation preference. Use **Review script** to inspect sources and edit the script before synthesis.
-4. Leave the terminal open. The job page updates automatically and provides the MP4, SRT, metadata and thumbnail downloads. For later sessions, double-click the **Fieldnotes** desktop shortcut or **start.cmd** in the project folder. A second launch reopens the running studio. The app saves each completed video in `jobs/JOB/final.mp4`. GitHub is used for downloads and updates. Use Ctrl+C in the console to stop the server.
+4. Leave the terminal open. The job page updates automatically and provides the MP4, metadata and thumbnail downloads. For later sessions, double-click the **Fieldnotes** desktop shortcut or **start.cmd** in the project folder. A second launch reopens the running studio. The app saves each completed video in `jobs/JOB/final.mp4`. GitHub is used for downloads and updates. Use Ctrl+C in the console to stop the server.
 
 The site listens on the local machine at port 8765. It supports one active render at a time in the web queue. Job files persist across restarts. If you interrupt a job, reopen the studio and choose **Resume or retry**.
 
@@ -105,17 +105,44 @@ python -m studio make "Moon" --source examples/moon.txt --writer extract --minut
 
 - [visuals.toml](visuals.toml) contains editable disambiguation profiles. The example profiles connect the two ages of Sheldon to different series and distinguish the Secret Wars comic from film comparisons. Cues such as school, apartment, comic or trailer influence scene ranking. The Moon profile also distinguishes incompatible phases. Put narrow triggers first. For a title without a profile, the local Ollama writer suggests up to five works or concrete search subjects from the title and excerpts. With `--no-model`, verbatim mode or unavailable Ollama, the fallback looks for named TV characters in Wikipedia introductions and otherwise searches by topic. Such lookups can miss aliases, works or exact scenes. A suggested adaptation is a search lead, never evidence of continuity or plot.
 - Remote discovery uses the [TVmaze API](https://www.tvmaze.com/api) for episode stills and descriptions, Disney Movies gallery metadata and official trailer links for supported films, English Wikipedia article images for comics and fallback leads, and [Wikimedia Commons](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia) for general subjects. Responses are cached locally for 24 hours. For general subjects, a preview searches one page of up to 36 Commons results. A storyboard can expand this to 12 pages per subject. When topic matches tie, the search favors higher resolution photos up to 4K. The service can return fewer results or be temporarily unavailable. A blocked page, missing gallery or changed provider layout can reduce coverage. TVmaze metadata attribution and share-alike terms apply separately from image rights. Article images can be small, and cover art does not establish a specific interior panel.
-- Only Commons files identified as public domain, CC0 or CC BY 4.0 with appropriate metadata pass the remote automatic filter. Check the source pages before publishing. A five-second limit confers no rights. Other online material stays in review until authorized. Trailer listings identify official pages. Use the separate trailer importer described below. There is no automatic ripping of streams, acquisition of protected soundtracks or licensing service.
+- Only Commons files identified as public domain, CC0 or CC BY 4.0 with appropriate metadata pass the remote automatic filter. Check the source pages before publishing. A five-second limit confers no rights. Other online material stays in review until authorized. Trailer listings identify official pages. Use the separate trailer importer described below. Approved watch pages can supply video directly when the provider makes an eligible stream available.
 - [CLIP](https://huggingface.co/Xenova/clip-vit-base-patch32) runs locally via ONNX Runtime. The first Sourced run with usable files downloads about 156 MB of pinned models and tokenizer data. Library mode uses cached weights only. If unavailable, the job logs the fallback to metadata. Set `vision = false` to opt out or tune `clip_min` in config.toml. CLIP compares the narration to actual frames. Its scores are relative similarities, so inspect the result before publishing. Cached embeddings live in `.cache/vision/`.
 - The editor ranks cleared assets by work, character evidence, visual similarity, narration cues and prior usage. Multiple shots can cover one narration segment. A framing effect preserves portrait images and comic pages. Credits are included in the description. Long productions may require an expanded library and editing credits to fit YouTube’s description limit.
+
+### Downloading a clip from a watch page
+
+On an existing Windows installation, run **setup.cmd** once after updating. It installs yt-dlp and its dependencies, including Node.js on Windows x64. No separate downloader app or account is needed.
+
+1. **Sourced** searches YouTube metadata for configured moments, work names and film trailers. Set `video_search = false` to disable these searches independently of social discovery. A search result is a lead for review. Check that the page actually shows the scene and that you can use it.
+2. Choose **Review and download clip** in the source report, or **Import a video link or photo** on the home page. Select **Video excerpt**, paste the single public video URL into **Public source permalink** and leave the local file and direct URL empty. Use **Import an official trailer** for trailers. Record the work, depicted action and usage basis.
+3. Leave the times empty to let the editor choose. For a specific moment or narration cue, the local visual model scores shot windows against the description and skips weak matches. With vision disabled, give a specific cue or moment a manual interval. Resume the job and inspect **Selected video excerpts**.
+
+The downloader accepts single HTTPS watch links on YouTube, Vimeo, X, Instagram, Reddit, Disney Video and Wikimedia Commons. Access and available formats vary. It downloads a bounded source file once for local shot detection and reuse. Only direct HTTPS video files up to 512 MiB and 15 minutes are eligible. By default it requests a video-only stream. Confirm **music-free** only after verifying the original contains no music. This allows a combined stream and the importer drops its audio. The downloader skips livestreams, protected formats and playlists. A blocked page, missing stream or unavailable provider can leave a required moment unresolved. The job report or log records the failure.
+
+For unattended reuse, **Sourced** checks `library/clip-sources.json` for approved entries matching the planned work, optional moment ID and narration cue. Use the exact work from the report and set `approved` to true after checking the source. This example starts disabled.
+
+```json
+[
+  {
+    "work": "Clouds",
+    "source": "https://commons.wikimedia.org/wiki/File:Arcus_passing_overhead_28_July_2021_Galley_Common.webm",
+    "license": "Public domain",
+    "label": "Dark grey storm clouds in the sky",
+    "cue": "rolling clouds",
+    "approved": false
+  }
+]
+```
+
+Add `"window": [20, 24]` to lock a known interval, or leave it out for automatic selection. Use `"moment"` for an event ID defined in `visuals.toml`. The catalogue covers ordinary footage. Trailers have a separate catalogue and review rules below.
 
 ### Matching a specific event or social post
 
 Open **Scout visuals first** for the topic, then **Review matches and permissions**. Once a job has a storyboard, **Scene suggestions** includes **Attach a photo or clip**. This fills in the work and narration phrase. Shorten the phrase to the part that identifies the moment if you want to reuse it. The cue limits an asset to matching narration segments. It does not align individual words. A scene with a required moment accepts only material marked for that moment. A longer scene may need both a clip and a still.
 
 - **Sourced** checks public Reddit and Bluesky listings for up to three work names or configured event searches. Set `social_search = false` to turn off those requests. The report also offers manual searches on X, Reddit and the web for Instagram posts. **Library** skips remote discovery. Opening an external link or explicitly looking up a post makes a network request.
-- **Add a social photo or clip** accepts public X, Reddit and Instagram post URLs. It looks for public preview metadata, Reddit galleries and available media links. Some platforms expose only text, a login page or a thumbnail. If lookup fails, provide a supported direct photo URL, an authorized music-free direct video download or a local file. The studio does not use your logged-in browser, access private posts or bypass restrictions. Check each image and its original context. The studio retains public source details in the library and description without adding an on-screen social credit.
-- Still imports accept JPEG, PNG and WebP up to 20 MB and 40 megapixels. Video imports accept MP4, MOV, WebM and MKV up to 512 MiB and 15 minutes. The importer drops sound. Mark a source interval of 0.75–5 seconds for a specific cue or event. A detected cut can shorten the interval. Submit official trailer material through **Import an official trailer**, including trailer reposts.
+- **Import a video link or photo** accepts public X, Reddit and Instagram post URLs. It looks for public preview metadata, Reddit galleries and available media links. Some platforms expose only text, a login page or a thumbnail. If lookup fails, provide a supported direct photo URL, an authorized music-free direct video download or a local file. The studio does not use your logged-in browser, access private posts or bypass restrictions. Check each image and its original context. The studio retains public source details in the library and description without adding an on-screen social credit.
+- Still imports accept JPEG, PNG and WebP up to 20 MB and 40 megapixels. Video imports accept MP4, MOV, WebM and MKV up to 512 MiB and 15 minutes. The importer drops sound. Optionally mark a source interval of 0.75–5 seconds for a specific cue or event. A detected cut can shorten the interval. Submit official trailer material through **Import an official trailer**, including trailer reposts.
 - Mark unconfirmed material **Unverified or leaked**. A marked file is only eligible for narration using explicit uncertainty such as “alleged” or “unverified”. Social previews and post descriptions do not feed the factual research stage. A repost, a short excerpt or a credit cannot establish authenticity or permission. Verify the origin and basis for use.
 - `[[moment]]` entries in [visuals.toml](visuals.toml) define reusable work-specific requirements using English regular expressions for the action, context and optional exclusions. Context can come from the previous narration segment. The included rules distinguish Downey’s 2024 Hall H reveal from the film unmasking. The first has a press photo and a reporter’s post as leads. The second needs its own verified visual. The patterns are editorial rules and can miss paraphrases. Extend them for recurring topics or attach specific media to another scene. A missing required shot pauses a Sourced or Library job before speech synthesis. The old manually edited project remains unchanged.
 
@@ -125,9 +152,9 @@ New jobs start with a five-second preferred still duration. Increase **Preferred
 
 ### Selecting video moments
 
-**Sourced** searches for video in addition to photos for general subjects. It checks a Commons video category and falls back to a video search when the category is empty. For a custom profile, set `video_category` on its subject to the part after "Videos of " in the Commons category name. Automatic video imports are limited to public-domain and CC0 WebM footage with acceptable metadata, at most 64 MB and 180 seconds each. The importer keeps only the video stream. It targets up to three such files per subject. Set `stock_video = false` to disable remote video scouting. **Library** stays local.
+**Sourced** searches for video in addition to photos for general subjects. It checks a Commons video category and falls back to a video search when the category is empty. For a custom profile, set `video_category` on its subject to the part after "Videos of " in the Commons category name. Automatic Commons stock imports are limited to public-domain and CC0 WebM footage with acceptable metadata, at most 64 MB and 180 seconds each. The importer keeps only the video stream. It targets up to three such files per subject. Set `stock_video = false` to disable remote video scouting. **Library** stays local.
 
-For a specific trailer or episode, use a cleared local file such as `library/film/trailer.mp4` with the credits below. The workflow can find official trailer links for supported films. It cannot establish reuse rights from those links. Supplying a cleared video once lets future projects select different moments from the same file.
+For a specific trailer or episode, import a supported watch page or use a cleared local file such as `library/film/trailer.mp4` with the credits below. The workflow can find official trailer links for supported films. It cannot establish reuse rights from those links. Supplying a cleared video once lets future projects select different moments from the same file.
 
 1. FFmpeg detects hard cuts and caches their times. The planner tests candidate excerpts starting at shot boundaries, at one-second intervals and at subtitle cues. It skips shots under 0.75 seconds, keeps each excerpt inside its detected shot, caps it at five seconds and rejects overlapping reuse. Adjacent clips from one file must come from different shots with a break in source continuity.
 2. With the local model available, the planner samples twice per second. It prefers videos for action and trailer cues. To locate a spoken line, optionally add a matching UTF-8 `trailer.srt` next to the video. Shared words at the cue start help rank the clip even when the source audio stays muted. Fast cuts, dissolves, indirect references and near-identical shots can confuse these checks.
@@ -140,12 +167,12 @@ Supertonic M1 remains the default narrator. The trailer path treats excerpts as 
 #### Import once
 
 1. On the home page choose **Import an official trailer**, or use **Import this trailer** next to a supported official listing. Match the exact film name from the source report. Enter the edition, studio or credited maker, public source page and a publishable rights or review basis. Private contracts and authentication details belong outside these fields.
-2. Supply a local MP4, MOV, WebM or MKV file you can use. Alternatively supply an authorized, music-free direct HTTPS media download. The importer accepts up to 512 MiB and 15 minutes. It rejects watch pages, private addresses, redirects and streaming playlists. There is no extraction from YouTube or bypass of platform controls.
+2. For visual excerpts, leave the file and direct download fields empty to fetch the public watch page with yt-dlp. You can also supply a local MP4, MOV, WebM or MKV file you can use, or an authorized, music-free direct HTTPS media download. The same 512 MiB and 15 minute limits apply.
 3. Add any verified visual observations and an optional UTF-8 SRT. For relevant titles the Ollama writer receives those observations and a limited selection of short subtitle lines as evidence. An example observation is “In the wide shot the approaching train begins as a small shape between the tracks.” Verbatim mode leaves your input intact.
 4. The importer normally removes the entire audio stream. For dialogue, the first audio track must already contain only cleared speech, with no music or effects. Confirm this explicitly, supply its usage basis and include accurately timed subtitles. The studio trusts your declaration. If the file contains a mix, leave this option off. The studio does not isolate voices from soundtracks.
 5. Provide other cleared visuals for cutaways. Create a new production, or restart from research for new writer evidence or narration for updated clip selection. Original source files remain untouched.
 
-For repeat productions, **Sourced** can import matching, pre-approved, music-free direct downloads from the optional local file `library/trailer-sources.json`. **Library** never accesses this catalogue online. The example is disabled and uses placeholder URLs. Replace the public fields and set both flags to true only after checking them. Use the studio import form for dialogue.
+For repeat productions, **Sourced** can import pre-approved trailers from `library/trailer-sources.json`. For a watch page, put the permalink in `source`, omit `download` and set `approved` to true after review. Leave `music_free` false unless verified. For a direct file, use the two flags in the example below. **Library** never accesses this catalogue online. The example is disabled and uses placeholder URLs. Replace the public fields and check the source before enabling it. Use the studio import form for dialogue.
 
 ```json
 [
@@ -254,7 +281,7 @@ For local AI images, run AUTOMATIC1111 Stable Diffusion WebUI with `--api` on lo
 | storyboard | Passages → short scenes, prompts, cuts, fades and camera movements |
 | narration | Supertonic 3, Atlas via Qwen3-TTS or Piper via sherpa-onnx → cached WAVs and measured timings in narration.json |
 | assets | Source discovery, rights and coverage checks, visual ranking, timed shots → assets.json |
-| render | H.264 scene files, AAC speech normalized toward −16 LUFS, embedded English timed text and subtitles.srt → final.mp4 |
+| render | H.264 scene files, AAC speech normalized toward −16 LUFS → final.mp4 |
 | quality | Input checks, FFprobe stream and timing checks, full decode, black and silence detection → quality.json |
 | metadata | Suggested titles, description, source credits, chapter times and tags → metadata.json and two JPEGs |
 
@@ -262,13 +289,13 @@ The modules live under [studio](studio). Python coordinates the work through [wo
 
 ### Producing an hour in 4K
 
-Open **Fieldnotes**, enter the topic and click **Create video**. FFmpeg handles the edits, motion, cuts, fades, audio and captions. The studio player shows English captions by default. The MP4 has a selectable subtitle track, and the SRT is available separately for YouTube. The upload command sends only the video file.
+Open **Fieldnotes**, enter the topic and click **Create video**. FFmpeg handles the edits, motion, cuts, fades and audio. New exports have one video track and one audio track. The studio generates no captions or subtitle files. An optional source transcript helps locate dialogue in an imported clip. On-screen trailer credits remain enabled. Existing exports are unchanged.
 
 Leave `encoder = "auto"` in `config.toml` for automatic selection. FFmpeg tries a short encode at the chosen size and frame rate on available NVIDIA, Intel and AMD encoders, then falls back to CPU. If hardware encoding fails during a job, automatic mode rebuilds the video track on CPU to keep the segments compatible. To force a specific encoder use `libx264`, `h264_nvenc`, `h264_qsv` or `h264_amf`. A forced hardware encoder fails if unavailable. GPU video encoding and CUDA for Atlas are separate capabilities.
 
 For a time and storage estimate, run one minute with representative material first. The job log shows the sample speech generation times and estimated remaining video encoding time. **Render stats** records the chosen encoder, time spent on the video track and final assembly, and file sizes. Cached shots count toward progress, so use a fresh job to estimate throughput. Budget separately for research, media, narration and full decoding. A one-hour 60 fps video contains 216,000 frames. FFmpeg joins encoded shots without another video encode. The studio checks free space before assembly and verifies the output frame rate, duration and decoded frame count.
 
-The renderer handles one scene at a time and streams concatenation from disk. Temporary PCM audio, per-scene files, graphics and the final video can require multiple times the size of the export. Keep these files for fast recovery. Subtitle cues use measured scene boundaries and proportional timing within each scene. Quality checks flag truncated audio, duplicate scene narration, reused identical media, gaps, unexpected black intervals, silence of at least three seconds, missing subtitles and duration errors. They cannot judge aesthetics or word-level lip sync.
+The renderer handles one scene at a time and streams concatenation from disk. Temporary PCM audio, per-scene files, graphics and the final video can require multiple times the size of the export. Keep these files for fast recovery. Quality checks flag truncated audio, duplicate scene narration, reused identical media, gaps, unexpected black intervals, silence of at least three seconds, unexpected subtitle tracks and duration errors. They cannot judge aesthetics or word-level lip sync.
 
 **Resume** reuses completed stages, chapter files, speech and valid encoded segments. **Restart point** or `--from-stage` invalidates that stage and all later steps. Explicitly restarting render rebuilds scene files. If you edit `script.json` after approval, restart at storyboard. For new source material restart at research. To adjust a running project's settings, stop the job first, update its config snapshot and restart the earliest affected stage.
 
@@ -278,7 +305,7 @@ Uploading requires a separate CLI command. The default visibility is private. Ev
 
 1. In your Google Cloud project enable YouTube Data API v3, configure OAuth consent, and create a **Desktop app** OAuth client. Add your account as a test user if required. [Google setup](https://developers.google.com/youtube/v3/guides/auth/installed-apps)
 2. Store the downloaded client file outside the repository at `%USERPROFILE%\youtube-client.json`, or set `YOUTUBE_CLIENT_FILE` to its full path. Protect it with your user account permissions. OAuth tokens are kept in the OS credential store. The uploader accepts Windows Credential Manager, macOS Keychain and Linux Secret Service.
-3. Review `metadata.json`. The first title, description and tags are sent. Review licensing, audience settings, synthetic content disclosure and thumbnail choice in YouTube Studio. The uploader sends the MP4 only. The separate SRT and thumbnails are available for manual use.
+3. Review `metadata.json`. The first title, description and tags are sent. Review licensing, audience settings, synthetic content disclosure and thumbnail choice in YouTube Studio. The uploader sends the MP4 only. The thumbnails are available for manual use.
 4. Run one upload command for the completed job and authorize the channel in the browser.
 
 ```powershell
@@ -294,12 +321,17 @@ These commands are alternatives. A successful upload writes `upload.json`. Inter
 - Ollama is MIT licensed. The selected Qwen2.5 0.5B, 1.5B and 7B instruct models use Apache 2.0. Check the model card when swapping weights. [Ollama](https://github.com/ollama/ollama) · [Qwen2.5](https://github.com/QwenLM/Qwen2.5)
 - [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS), the [Base checkpoint](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) and the [VoiceDesign checkpoint](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) use Apache 2.0. Only Base is needed at runtime.
 - sherpa-onnx is Apache 2.0. Piper voices and bundled phonemizer data have separate terms. The LJSpeech model card identifies a public-domain training dataset. Lessac links to separate dataset terms. Review each downloaded `models/*/MODEL_CARD` and applicable distribution terms before commercial use. [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) · [voice releases](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models)
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp) uses the Unlicense for its core code. Its dependencies have their own licenses. Windows x64 setup includes a [Node.js](https://github.com/nodejs/node/blob/main/LICENSE) runtime for the extractor.
 - FFmpeg licensing depends on build options. Builds with libx264 require GPL support. The application invokes locally installed executables. [FFmpeg license](https://ffmpeg.org/legal.html)
 - Optional AUTOMATIC1111 is AGPL-3.0. The Google API Python client is Apache 2.0. [WebUI](https://github.com/AUTOMATIC1111/stable-diffusion-webui) · [Google client](https://github.com/googleapis/google-api-python-client)
 
 Keep private files outside Git. The repository ignores model weights, working directories, JSON credentials, tokens and virtual environments. Check staged files before committing.
 
 ## Verification
+
+The watch-page integration test substitutes a local video for the network transfer, then checks selection, cache reuse and a 240-frame export with only audio and video. A separate live check used the Commons link above. The local model selected seconds 20–24 and the second run reused the download. Availability varies by provider.
+
+The benchmarks below include older builds that generated subtitles.
 
 A four-core Linux CPU generated 114 seconds of new Supertonic M1 speech for the two-minute Moon script in 34.2 seconds including loading. A separate short-line comparison took 2.4 seconds for M1 and 83.9 seconds for Atlas, excluding loading. The processes shared CPU time during that comparison. These timings are hardware and text dependent.
 

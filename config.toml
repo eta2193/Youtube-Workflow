@@ -9,6 +9,7 @@ visual = "Sourced"
 vision = true
 stock_video = true
 social_search = true
+video_search = true
 require_trailer = false
 clip_audio = "auto"
 clip_min = 0.17

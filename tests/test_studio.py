@@ -12,7 +12,7 @@ from PIL import Image
 from studio import assets, publishing, quality, research, script, workflow
 from studio.common import ROOT, command, defaults, read, save
 from studio.narration import inspect_audio
-from studio.render import captions, frames, segment, stamp
+from studio.render import frames, segment, stamp
 from studio.storyboard import storyboard
 from studio.web import app
 
@@ -144,7 +144,7 @@ class StudioTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Truncated"):
             inspect_audio(path)
 
-    def test_scene_guards_and_captions(self):
+    def test_scene_guards(self):
         s = {
             "text": "A sentence about the Moon.",
             "transition": "cut",
@@ -158,7 +158,6 @@ class StudioTest(unittest.TestCase):
         (self.folder / "a").write_bytes(b"a")
         (self.folder / "b").write_bytes(b"b")
         t = s | {"start": 1, "end": 2, "audio": "b"}
-        self.assertIn("00:00:02,000", captions([s, t]))
         with patch.object(quality, "inspect_audio", return_value=2):
             for error, update in [
                 ("transition", {"start": 0.5}),

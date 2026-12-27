@@ -1,5 +1,4 @@
 import io
-import re
 import secrets
 import threading
 import webbrowser
@@ -23,7 +22,6 @@ active = {}
 lock = threading.Lock()
 FILES = {
     "final.mp4",
-    "subtitles.srt",
     "metadata.json",
     "description.txt",
     "script.md",
@@ -342,18 +340,6 @@ def resume(name):
     return redirect(url_for("detail", name=name))
 
 
-@app.get("/jobs/<name>/subtitles.vtt")
-def web_captions(name):
-    path = lookup(name) / "subtitles.srt"
-    if not path.is_file():
-        abort(404)
-    text = path.read_text(encoding="utf-8")
-    # Only change the millisecond separator on generated time ranges.
-    cue = r"^(\d{2}:\d{2}:\d{2}),(\d{3}) --> (\d{2}:\d{2}:\d{2}),(\d{3})$"
-    body = re.sub(cue, r"\1.\2 --> \3.\4", text, flags=re.MULTILINE)
-    return app.response_class("WEBVTT\n\n" + body, mimetype="text/vtt")
-
-
 @app.get("/jobs/<name>/<filename>")
 def output(name, filename):
     folder = lookup(name)
@@ -364,7 +350,7 @@ def output(name, filename):
         "trailer review",
     ):
         abort(409)
-    return send_file(folder / filename, as_attachment=filename.endswith((".srt", ".html")))
+    return send_file(folder / filename, as_attachment=filename.endswith(".html"))
 
 
 @app.get("/health")

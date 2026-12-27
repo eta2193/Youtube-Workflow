@@ -15,18 +15,29 @@ from . import (
     render,
     research,
     script,
+    sleep,
     storyboard,
     trailers,
 )
 from .common import JOBS, RESOLUTIONS, doctor, installed_model, read, save
 from .voices import VOICES
 
-STAGES = ("research", "script", "storyboard", "narration", "assets", "render", "quality", "metadata")
+STAGES = (
+    "research",
+    "script",
+    "storyboard",
+    "narration",
+    "assets",
+    "render",
+    "quality",
+    "metadata",
+)
 
 
 def validate(c):
-    if not c["topic"].strip() or not 1 <= c["minutes"] <= 90:
-        raise ValueError("Enter a topic and duration of 1–90 minutes.")
+    sleep.validate(c)
+    if not c["topic"].strip() or not 1 <= c["minutes"] <= 180:
+        raise ValueError("Enter a topic and duration of 1–180 minutes.")
     if not 1 <= c["fps"] <= 60 or c["resolution"] not in RESOLUTIONS:
         raise ValueError("Invalid video dimensions or frame rate")
     if c.get("encoder", "auto") not in ("auto", encoding.CPU, *encoding.GPU):
@@ -37,7 +48,7 @@ def validate(c):
         raise ValueError("Invalid writer or voice")
     if c["visual"] not in (*broll.MODES, "Editorial", "Print", "Diffusion"):
         raise ValueError("Invalid visual style")
-    if not 2 <= c.get("still_seconds", 5) <= 15:
+    if not sleep.enabled(c) and not 2 <= c.get("still_seconds", 5) <= 15:
         raise ValueError("Choose a still duration of 2 to 15 seconds.")
     if c.get("require_trailer") and c["visual"] not in broll.MODES:
         raise ValueError("Trailer reviews require Sourced or Library mode.")
@@ -49,7 +60,7 @@ def validate(c):
 
 
 def create(config, name=None):
-    c = dict(config)
+    c = sleep.configure(config)
     validate(c)
     if c["model"] == "auto":
         c["model"] = installed_model(c)
@@ -143,7 +154,10 @@ def continue_job(folder, config, state, state_path, approve, log, approve_traile
             if review:
                 trailers.verify_review(folder, checks)
                 if state.get("reviewed_trailers") != review:
-                    if state["status"] != "trailer review" or approve_trailers not in (True, review):
+                    if state["status"] != "trailer review" or approve_trailers not in (
+                        True,
+                        review,
+                    ):
                         state.update(status="trailer review", stage=stage)
                         save(state_path, state)
                         log(

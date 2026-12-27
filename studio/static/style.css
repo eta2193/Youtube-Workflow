@@ -1,4 +1,5 @@
 * { box-sizing:border-box }
+[hidden] { display:none !important }
 :root { font:16px/1.5 "Segoe UI",system-ui,sans-serif; color:#182c2b; background:#f5f5ef }
 body { margin:0 }
 header { border-bottom:1px solid #d8ddd4 }

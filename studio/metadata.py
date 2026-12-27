@@ -13,6 +13,15 @@ def create(folder, config, research, scenes):
         ("Inside the story | " + topic)[:100],
         (topic[:70] + " | " + scenes[0]["title"][:25]),
     ]
+    if config.get("preset") == "sleep":
+        titles = [
+            topic[:70] + suffix
+            for suffix in (
+                " | A Gentle Sleep Documentary",
+                " | Quiet Bedtime Stories",
+                " | Slowly Told for Sleep",
+            )
+        ]
     chapters = []
     previous = None
     for scene in scenes:
@@ -34,8 +43,17 @@ def create(folder, config, research, scenes):
             for item in (shot, shot.get("beside")):
                 if item:
                     photo = item["credit"]
-                    fields = [photo.get("author"), photo["source"], photo["license"], photo.get("link")]
+                    fields = [
+                        photo.get("author"),
+                        photo["source"],
+                        photo["license"],
+                        photo.get("link"),
+                    ]
                     credits.add(" — ".join(filter(None, fields)))
+    if config.get("preset") == "sleep" and config["sleep_music"] == "ambient":
+        credits.add("Music — Original ambient soundscape synthesized locally in Fieldnotes.")
+    elif config.get("preset") == "sleep" and config.get("music_record"):
+        credits.add("Music — " + config["music_record"]["credit"] + " (looped and mixed)")
     credits = sorted(credits)
     if any("shots" in scene for scene in scenes):
         credits.append("Visuals edited for timing, framing and transitions.")
@@ -77,7 +95,9 @@ def create(folder, config, research, scenes):
         "also",
         "their",
     }
-    words = Counter(term for s in scenes for term in sorted(terms(s["text"]) - stop) if len(term) <= 24)
+    words = Counter(
+        term for s in scenes for term in sorted(terms(s["text"]) - stop) if len(term) <= 24
+    )
     words.update({term: len(scenes) for term in sorted(terms(topic) - stop) if len(term) <= 24})
     data = {
         "titles": titles,

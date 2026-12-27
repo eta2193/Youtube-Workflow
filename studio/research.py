@@ -39,7 +39,9 @@ def wikipedia(config, log):
             time.sleep(1)
         log("Reading " + hit["title"])
         page = query(pageids=hit["pageid"], prop="extracts|info", explaintext=1)["pages"][0]
-        text = re.split(r"(?im)^== (?:See also|References|Notes|External links) ==", page["extract"])[0]
+        text = re.split(
+            r"(?im)^== (?:See also|References|Notes|External links) ==", page["extract"]
+        )[0]
         text = re.sub(r"(?m)^=+ (.*?) =+$", r"# \1", text)
         url = f"https://en.wikipedia.org/w/index.php?oldid={page['lastrevid']}"
         yield page["title"], text, url, "Wikipedia contributors, CC BY-SA 4.0"
@@ -79,9 +81,18 @@ def research(config, log):
                     continue
                 seen.add(chunk)
                 evidence.append(
-                    {"id": len(evidence) + 1, "source": len(sources), "title": heading, "text": chunk}
+                    {
+                        "id": len(evidence) + 1,
+                        "source": len(sources),
+                        "title": heading,
+                        "text": chunk,
+                    }
                 )
-    if config.get("writer") == "ollama" and config.get("visual") in {"Library", "Sourced"}:
+    if (
+        config.get("preset") != "sleep"
+        and config.get("writer") == "ollama"
+        and config.get("visual") in {"Library", "Sourced"}
+    ):
         from .trailer_import import review_evidence
 
         for title, text, url, basis in review_evidence(config, log):

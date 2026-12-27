@@ -5,7 +5,7 @@ from collections import Counter
 from fractions import Fraction
 
 from . import moments, trailers
-from .assets import VIDEOS
+from .assets import IMAGES, VIDEOS
 from .common import ROOT, save
 from .narration import inspect_audio
 from .render import paired_photo, probe
@@ -19,6 +19,8 @@ def digest(path):
 
 def inspect_scenes(folder, config, scenes):
     reviews = trailers.audit(config, scenes)
+    resting = config.get("preset") == "sleep"
+    transitions = ("fade", "dissolve") if resting else ("cut", "fade")
     if config.get("require_trailer") and not reviews:
         raise ValueError("Missing required trailer review")
     end = 0
@@ -32,7 +34,7 @@ def inspect_scenes(folder, config, scenes):
     previous_video = None
     for i, scene in enumerate(scenes):
         if (
-            scene["transition"] not in ("cut", "fade")
+            scene["transition"] not in transitions
             or scene["start"] != end
             or scene["frames"] <= 0
             or abs(scene["end"] - end - scene["frames"] / config["fps"]) > 0.001
@@ -45,22 +47,37 @@ def inspect_scenes(folder, config, scenes):
         spoken.add(line)
         wav = folder / scene["audio"]
         key = digest(wav)
-        if inspect_audio(wav, SAMPLE_RATES[config["voice"]]) != scene["samples"] or key in audio:
+        if (
+            inspect_audio(wav, SAMPLE_RATES[config["voice"]], check_gaps=resting)
+            != scene["samples"]
+            or key in audio
+        ):
             raise ValueError(f"Changed or duplicated audio at scene {i + 1}")
         audio.add(key)
         shots = scene.get("shots", [scene])
+        if resting and (
+            len(shots) != 1
+            or shots[0]["transition"] != ("dissolve" if i else "fade")
+            or (ROOT / shots[0]["asset"]).suffix.lower() not in IMAGES
+            or shots[0].get("clip_audio", "mute") != "mute"
+            or shots[0].get("beside")
+        ):
+            raise ValueError("Sleep mode requires one muted background per group.")
         if sum(shot["frames"] for shot in shots) != scene["frames"]:
             raise ValueError("Shots do not cover narration")
         for shot in shots:
             path = ROOT / shot["asset"]
-            if shot["frames"] < 1 or shot["transition"] not in ("cut", "fade"):
+            if shot["frames"] < 1 or shot["transition"] not in transitions:
                 raise ValueError("Broken shot transition")
             meta = shot.get("credit", {})
             if not trailers.is_trailer(meta) and meta.get("moment") != scene.get("moment"):
                 raise ValueError(f"Wrong visual moment at scene {i + 1}")
             if meta.get("window"):
                 low, high = meta["window"]
-                if shot["offset"] < low or shot["offset"] + shot["frames"] / config["fps"] > high + 1e-5:
+                if (
+                    shot["offset"] < low
+                    or shot["offset"] + shot["frames"] / config["fps"] > high + 1e-5
+                ):
                     raise ValueError("Excerpt misses its reviewed interval")
             if path not in assets:
                 assets[path] = digest(path)
@@ -117,6 +134,15 @@ def check(folder, config, scenes, log):
     if int(video["nb_frames"]) != sum(s["frames"] for s in scenes):
         raise ValueError("Missing video frames")
     log("Decoding final video and checking for black frames and silence")
+    resting = config.get("preset") == "sleep"
+    vf = "scale=320:-2:flags=fast_bilinear,blackdetect=d=0.65:pix_th=0.05"
+    af = "silencedetect=n=-50dB:d=3"
+    if resting:
+        vf += (
+            ",scale=64:36,signalstats,"
+            "metadata=mode=print:key=lavfi.signalstats.YDIF:value=12:function=greater"
+        )
+        af = "silencedetect=n=-50dB:d=4,ebur128=framelog=verbose:peak=true"
     result = subprocess.run(
         [
             "ffmpeg",
@@ -130,11 +156,11 @@ def check(folder, config, scenes, log):
             "-i",
             str(path),
             "-vf",
-            "scale=320:-2:flags=fast_bilinear,blackdetect=d=0.65:pix_th=0.05",
+            vf,
             "-fps_mode",
             "passthrough",
             "-af",
-            "silencedetect=n=-50dB:d=3",
+            af,
             "-f",
             "null",
             "-",
@@ -150,6 +176,13 @@ def check(folder, config, scenes, log):
     if not decoded or int(decoded[-1]) != int(video["nb_frames"]):
         raise ValueError("Decoded frame count mismatch")
     faults = [s for s in result.stderr.splitlines() if "black_start:" in s or "silence_start:" in s]
+    if resting:
+        # A very dark opening image can take over 650 ms to emerge from the initial fade.
+        def opening_fade(message):
+            match = re.search(r"black_start:0(?:\.0+)?\s+black_end:([\d.]+)", message)
+            return match and float(match[1]) <= min(2, config["sleep_dissolve"] / 2)
+
+        faults = [msg for msg in faults if not opening_fade(msg)]
     if faults:
         raise ValueError("Possible broken transition or silent audio: " + str(faults[:5]))
     report = {
@@ -161,6 +194,18 @@ def check(folder, config, scenes, log):
         "streams": list(tracks),
         "sha256": digest(path),
     }
+    if resting:
+        if "lavfi.signalstats.YDIF=" in result.stderr:
+            raise ValueError("Abrupt brightness change in sleep background")
+        loudness = re.findall(r"I:\s+(-?[\d.]+) LUFS", result.stderr)
+        peaks = re.findall(r"Peak:\s+(-?[\d.]+) dBFS", result.stderr)
+        if not loudness or not peaks:
+            raise ValueError("Missing loudness analysis")
+        report.update(lufs=float(loudness[-1]), true_peak_db=float(peaks[-1]))
+        if not -24 <= report["lufs"] <= -14 or report["true_peak_db"] > -0.5:
+            raise ValueError(
+                f"Check sleep mix levels: {report['lufs']} LUFS, {report['true_peak_db']} dBTP"
+            )
     if reviews:
         report["trailer_review"] = trailers.write_log(folder, reviews, report["sha256"])
     else:

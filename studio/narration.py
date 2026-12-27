@@ -17,7 +17,7 @@ class TimingError(ValueError):
         )
 
 
-def inspect_audio(path, rate=22050):
+def inspect_audio(path, rate=22050, *, check_gaps=False):
     with wave.open(str(path)) as f:
         frames = f.getnframes()
         raw = f.readframes(frames)
@@ -25,18 +25,29 @@ def inspect_audio(path, rate=22050):
             raise ValueError("Unexpected PCM format")
         if len(raw) != frames * 2 or not frames:
             raise ValueError("Truncated or missing narration")
-        if np.std(np.frombuffer(raw, dtype="<i2")) < 30:
+        pcm = np.frombuffer(raw, dtype="<i2")
+        if np.std(pcm) < 30:
             raise ValueError(f"Silent narration in {path}")
+        if check_gaps:
+            # Check the dry speech before ambience can mask a missing passage.
+            window = rate // 10
+            blocks = pcm[: frames // window * window].reshape(-1, window)
+            active = (blocks.max(axis=1) > 100) | (blocks.min(axis=1) < -100)
+            edges = np.flatnonzero(np.r_[True, active, True])
+            if np.any(np.diff(edges) > 40):
+                raise ValueError(f"Unexpected gap in narration in {path}")
     return frames
 
 
 def narrate(folder, config, scenes, log):
-    from . import broll
+    from . import broll, sleep
 
     planned = []
     if config["visual"] in broll.MODES:
         log("Checking visual coverage before speech synthesis")
         planned = broll.source(folder, config, [s.copy() for s in scenes], log, estimate=True)
+    if sleep.enabled(config):
+        return sleep.narrate(folder, config, scenes, log)
     cache = folder / "speech"
     cache.mkdir(exist_ok=True)
     rate = SAMPLE_RATES[config["voice"]]
@@ -94,6 +105,12 @@ def narrate(folder, config, scenes, log):
     tempo = total / rate / seconds
     if not 0.75 <= tempo <= 1.30:
         raise TimingError(total / rate, seconds, config["wpm"])
+    return align(config, scenes, total, rate, log)
+
+
+def align(config, scenes, total, rate, log):
+    seconds = config["minutes"] * 60
+    tempo = total / rate / seconds
     fps = config["fps"]
     elapsed = frame = 0
     for scene in scenes:

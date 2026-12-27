@@ -33,6 +33,10 @@ def split(text, limit):
 
 
 def storyboard(config, chapters):
+    from . import sleep
+
+    if sleep.enabled(config):
+        return sleep.storyboard(config, chapters)
     scenes = []
     for i, chapter in enumerate(chapters):
         for passage in chapter["passages"]:

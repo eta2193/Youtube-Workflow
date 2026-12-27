@@ -4,7 +4,7 @@ import shutil
 import time
 import wave
 
-from . import clip_audio, encoding, trailers
+from . import ambience, clip_audio, encoding, sleep_visuals, trailers
 from .assets import IMAGES, VIDEOS
 from .common import ROOT, command, save
 from .narration import inspect_audio
@@ -37,8 +37,10 @@ def photo_filter(shot, width, height):
     point = focus(shot)
     if point is None:
         point = (0.5, 0.5, 1)
-    if not isinstance(point, (list, tuple)) or len(point) != 3 or not all(
-        type(v) in (int, float) for v in point
+    if (
+        not isinstance(point, (list, tuple))
+        or len(point) != 3
+        or not all(type(v) in (int, float) for v in point)
     ):
         raise ValueError("Photo focus requires [x, y, zoom]")
     x, y, zoom = point
@@ -83,13 +85,13 @@ def draw_circle(point, width, height, fps, count):
         "geq=r=255:g=195:b=48:a='245*between(hypot(X-128,Y-128),111,119)"
         f"*lte(mod(atan2(Y-128,X-128)+2.5*PI,2*PI),2*PI*(N-{delay})/{stroke})',"
         f"scale={size}:{size},format=yuva420p[ring];[base][ring]"
-        f"overlay=x={round(x*width)-size//2}:y={round(y*height)-size//2}:shortest=1"
+        f"overlay=x={round(x * width) - size // 2}:y={round(y * height) - size // 2}:shortest=1"
     )
 
 
 def slow_move(count, w, h, fps, pull=False):
     # Ease both ends. Work at full chroma resolution to avoid two-pixel jumps.
-    t = f"on/{max(1, count-1)}"
+    t = f"on/{max(1, count - 1)}"
     ease = f"(1-cos(PI*{t}))/2"
     if pull:
         ease = f"(1-{ease})"
@@ -107,6 +109,9 @@ def segment(folder, config, scene, encoder=encoding.CPU):
     meta = scene.get("credit", {})
     circle = meta.get("circle")
     push = meta.get("push")
+    resting = "sleep_transition" in scene
+    if resting:
+        circle = push = None
     if circle and (other or path.suffix.lower() not in IMAGES):
         raise ValueError("Circle annotations need a single still")
     key = (
@@ -133,6 +138,8 @@ def segment(folder, config, scene, encoder=encoding.CPU):
         key = (focus(scene), right, *key)
     if circle or push or (path.suffix.lower() in IMAGES and scene["motion"] != "hold"):
         key += ("gentle-v1", circle, push)
+    if resting:
+        key += sleep_visuals.key(scene)
     name = hashlib.sha256(str(key).encode()).hexdigest() + ".mp4"
     dest = folder / name
     if dest.exists():
@@ -157,7 +164,7 @@ def segment(folder, config, scene, encoder=encoding.CPU):
             left = w // 4 * 2
             filters = (
                 f"[0:v]{photo_filter(scene, left, h)}[left];"
-                f"[1:v]{photo_filter(scene['beside'], w-left, h)}[right];"
+                f"[1:v]{photo_filter(scene['beside'], w - left, h)}[right];"
                 "[left][right]hstack=inputs=2"
             )
         else:
@@ -184,8 +191,17 @@ def segment(folder, config, scene, encoder=encoding.CPU):
     if scene["transition"] == "fade":
         filters += f",fade=t=in:s=0:n={max(1, min(count // 3, round(fps * 0.35)))}"
     video_filters = ["-vf", filters]
-    if other:
-        video_filters = ["-filter_complex_threads", "2", "-filter_complex", filters + "[v]", "-map", "[v]"]
+    if resting:
+        inputs, video_filters = sleep_visuals.filters(scene, w, h, fps)
+    elif other:
+        video_filters = [
+            "-filter_complex_threads",
+            "2",
+            "-filter_complex",
+            filters + "[v]",
+            "-map",
+            "[v]",
+        ]
     elif scene.get("source_label"):
         card = dest.with_suffix(".credit.png")
         trailers.credit_card(card, scene["source_label"], w, h)
@@ -268,6 +284,8 @@ def render(folder, config, scenes, log):
     parts = folder / "parts"
     parts.mkdir(exist_ok=True)
     shots = [shot for scene in scenes for shot in scene.get("shots", [scene])]
+    if config.get("preset") == "sleep":
+        shots = sleep_visuals.timeline(shots, config)
     fps = config["fps"]
     duration = config["minutes"] * 60
     if sum(shot["frames"] for shot in shots) != round(fps * duration):
@@ -318,11 +336,16 @@ def assemble(folder, config, scenes, manifest, size, log):
         + duration * 16_000
         + 64 * 1024**2
     )
+    if config.get("preset") == "sleep" and config.get("music_record"):
+        required += 1200 * 48000 * 4
     if shutil.disk_usage(folder).free < required:
         raise OSError(
             f"Need {required / 2**30:.2f} GiB free to assemble the MP4. Free space and resume to reuse encoded shots."
         )
     tempo = samples / rate / duration
+    resting = config.get("preset") == "sleep"
+    if resting and (abs(tempo - 1) > 0.03 or sound):
+        raise ValueError("Sleep timing or sound changed. Restart narration.")
     wav = folder / "speech.wav"
     with wave.open(str(wav), "wb") as out:
         out.setparams((1, 2, rate, 0, "NONE", ""))
@@ -334,13 +357,19 @@ def assemble(folder, config, scenes, manifest, size, log):
                 out.writeframesraw(source.readframes(scene["samples"]))
     tmp = folder / "final.partial.mp4"
     log("Normalizing speech and muxing video and audio")
-    speech = (
-        f"atempo={tempo},loudnorm=I=-16:TP=-1.5:LRA=9,aresample=48000,apad,atrim=duration={duration}"
-    )
+    speech = f"atempo={tempo},loudnorm=I=-16:TP=-1.5:LRA=9,aresample=48000,apad,atrim=duration={duration}"
+    if resting:
+        dual_mono = "true" if config["sleep_music"] != "off" else "false"
+        speech = (
+            f"atempo={tempo},loudnorm=I=-18:TP=-2:LRA=6:dual_mono={dual_mono},"
+            f"aresample=48000,apad,atrim=duration={duration}"
+        )
     inputs = []
     filters = ["-af", speech]
     track = "1:a:0"
-    if sound:
+    if resting and config["sleep_music"] != "off":
+        inputs, filters, track = ambience.mix(folder, config, speech, duration, log)
+    elif sound:
         effects = clip_audio.bed(folder, config, scenes)
         inputs = ["-f", "s16le", "-ar", str(clip_audio.RATE), "-ac", "1", "-i", str(effects)]
         track = "[mixed]"

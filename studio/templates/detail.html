@@ -2,6 +2,7 @@
 {% block content %}
 <a href="/">← All productions</a>
 <h1>{{config.topic}}</h1>
+{% if config.preset == 'sleep' %}<p>Sleep documentary · {{config.wpm}} target WPM · {{ "Ambient music" if config.sleep_music=="ambient" else "Voice only" if config.sleep_music=="off" else config.sleep_music }}{% if (folder / "sleep-timing.json").is_file() %} · <a href="/jobs/{{name}}/sleep-timing.json">Narration timing</a>{% endif %}</p>{% endif %}
 <p>{{config.minutes}} min · {{config.resolution}} · {{config.fps}} fps · {{config.voice}} · {{name}}</p>
 <div class="layout">
 <section class="panel">

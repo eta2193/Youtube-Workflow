@@ -33,7 +33,9 @@ def install_model(models):
                 hf_hub_download("Supertone/supertonic-3", name, revision=REVISION, local_dir=folder)
             with path.open("rb") as f:
                 if hashlib.file_digest(f, "sha256").hexdigest() != expected:
-                    raise ValueError(f"Supertonic checksum mismatch. Remove {path} and retry setup.")
+                    raise ValueError(
+                        f"Supertonic checksum mismatch. Remove {path} and retry setup."
+                    )
     return folder
 
 
@@ -50,8 +52,28 @@ class FastVoice:
         )
         self.style = self.engine.get_voice_style(style)
 
-    def generate(self, text):
+    def predicted_seconds(self, text):
+        """Use the pinned Supertonic duration model before doing expensive synthesis."""
+        from supertonic.pipeline import DEFAULT_MAX_CHUNK_LENGTH, chunk_text
+
+        model = self.engine.model
+        chunks = chunk_text(text, DEFAULT_MAX_CHUNK_LENGTH)
+        total = 0.0
+        for chunk in chunks:
+            ids, mask = model.text_processor([chunk], "en")
+            duration = model.dp_ort.run(
+                None, {"text_ids": ids, "style_dp": self.style.dp, "text_mask": mask}
+            )[0]
+            total += float(duration.reshape(-1)[0])
+        return total, 0.22 * (len(chunks) - 1)
+
+    def generate(self, text, speed=1.0):
         audio, _ = self.engine.synthesize(
-            text, voice_style=self.style, lang="en", speed=1.0, total_steps=8, silence_duration=0.22
+            text,
+            voice_style=self.style,
+            lang="en",
+            speed=speed,
+            total_steps=8,
+            silence_duration=0.22,
         )
         return SimpleNamespace(samples=audio.reshape(-1), sample_rate=self.engine.sample_rate)

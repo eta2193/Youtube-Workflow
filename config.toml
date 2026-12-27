@@ -1,4 +1,14 @@
 # Defaults for new jobs. All paths are relative to this repository.
+preset = "standard" # standard or sleep
+sleep_music = "ambient" # ambient or off
+sleep_wpm = 120
+sleep_speed = 0.85
+sleep_sentence_pause = 0.9
+sleep_paragraph_pause = 1.8
+sleep_hold = 65
+sleep_late_hold = 120
+sleep_dissolve = 4
+sleep_music_gap = 22 # LU below narration
 minutes = 60
 resolution = "3840x2160"
 encoder = "auto"

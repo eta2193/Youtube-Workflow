@@ -16,7 +16,7 @@ winget install --id Ollama.Ollama -e
 
 1. Download and extract the GitHub repository or clone it. A short path such as `C:\Fieldnotes` helps with Windows path limits.
 2. Open Ollama. In a fresh session double-click **setup.cmd**. It creates a virtual environment, installs Python dependencies, checks FFmpeg, fetches the default voice with SHA-256 verification and downloads a local Qwen model. Setup creates a **Fieldnotes** shortcut on your Windows desktop and opens the local studio in your default browser.
-3. Choose **Load example** and **Create video** for the two-minute Moon film. To make your own production, enter a topic, duration of 1–90 minutes, style, narrator, visual treatment, resolution and automation preference. Use **Review script** to inspect sources and edit the script before synthesis.
+3. Choose **Load example** and **Create video** for the two-minute Moon film. To make your own production, enter a topic, duration of 1–180 minutes, style, narrator, visual treatment, resolution and automation preference. Use **Review script** to inspect sources and edit the script before synthesis.
 4. Leave the terminal open. The job page updates automatically and provides the MP4, metadata and thumbnail downloads. For later sessions, double-click the **Fieldnotes** desktop shortcut or **start.cmd** in the project folder. A second launch reopens the running studio. The app saves each completed video in `jobs/JOB/final.mp4`. GitHub is used for downloads and updates. Use Ctrl+C in the console to stop the server.
 
 The site listens on the local machine at port 8765. It supports one active render at a time in the web queue. Job files persist across restarts. If you interrupt a job, reopen the studio and choose **Resume or retry**.
@@ -33,6 +33,37 @@ py -3.12 -m venv .venv
 ```
 
 On Linux use `python3 -m venv .venv` and substitute `.venv/bin/python` for the Windows executable. Run all commands in the repository root. The equivalent to setup after Python dependencies are installed is `python -m studio setup`. Start the app with `python -m studio ui`.
+
+### Sleep documentaries
+
+Choose **Sleep documentary** under **Production preset**. Enter a topic, choose **Sourced** for online still discovery and your library, or **Library** for local visuals only. Choose **Soft ambient**, **Off** or an approved recording. Click **Create video**. The preset uses Supertonic M1, keeps the chosen resolution and frame rate, and produces a caption-free MP4. Standard jobs keep their usual voice, clip selection and sound settings.
+
+```powershell
+.venv\Scripts\python.exe -m studio make "A history of London" --preset sleep --minutes 60
+.venv\Scripts\python.exe -m studio make "Life on the Thames" --preset sleep --sleep-music off --sleep-wpm 118 --visual Library --minutes 90
+```
+
+- **Writing**. The Ollama prompt calls for cited, self-contained passages, familiar details, soft sentence endings and no suspense hooks. Read-source mode keeps the supplied wording. Allow about 7,200 words per hour at 120 WPM, including pauses.
+- **Voice**. Supertonic predicts speech duration for the actual script before synthesis. The default speed is 0.85× with up to 0.07 adjustment either way. Sentence and paragraph pauses start at 0.9 and 1.8 seconds and scale together by 0.8–1.15 to fit. Chapters get a slightly longer pause. The final tempo correction is limited to 3%. If timing still fails, Automatic Ollama can rewrite once. Review and verbatim jobs need a revised word budget or target duration. The production page links to `sleep-timing.json` with measured pace, correction, synthesis speed and pause multiplier.
+- **Backgrounds**. The editor groups sentences by chapter, aiming for one still every 65 seconds initially and 120 seconds after the first ten minutes. Short chapters and sentence boundaries affect the actual holds. Local CLIP, when enabled, ranks stills against the sentences in each group. The renderer adjusts brightness and saturation, holds the picture steady and overlaps the previous image for four seconds at the start of the next group. Short holds use a shorter dissolve. Source audio, trailer acquisition, social searches, circles, split screens and video inserts are off. Each required moment still needs an eligible still. A coverage gap pauses the job before narration.
+- **Sound**. The included stereo pad is synthesized locally with slowly changing harmonics around 108, 216 and 432 Hz. Its two-minute cycle repeats continuously across chapters. The bed fades in and out, and the mix targets −18 LUFS for speech with music 22 LU below it. Quality checks measure final integrated loudness and true peak and flag large frame-to-frame brightness changes. Listen at low volume and review source relevance before publishing.
+- **Settings**. Change the `sleep_*` entries in `config.toml` for new jobs. Use `preset = "sleep"` to make it the default. Commands and the interface accept up to 180 minutes. Test your disk space and render throughput before a long 4K job. A long video with many image credits may need a shorter description before upload.
+
+#### Optional local music
+
+Put a recording you may edit and publish in `library/music/`, for example `quiet.wav`. Use a 16-bit PCM WAV at 44.1 or 48 kHz, mono or stereo, 30 seconds to 20 minutes. Create a neighbouring `quiet.wav.json` file. Replace the example details and set `approved` to true once verified.
+
+```json
+{
+  "title": "Quiet",
+  "author": "Creator name",
+  "source": "Public credit or source URL",
+  "license": "Your actual right to edit and publish this music",
+  "approved": false
+}
+```
+
+Reload the studio to select the file, or use `--sleep-music quiet.wav`. Fieldnotes records the file hash and credit at job creation. A changed file or credit stops the mix until restored. The mixer overlaps the final 12 seconds with the opening 12 seconds and loops that recording under the entire narration. Check the join with your specific music. The description includes the credit. Library and job files stay outside Git.
 
 ### Choosing a narrator
 
@@ -84,7 +115,7 @@ Edit [config.toml](config.toml) for new projects. Each job snapshots these setti
 
 When creating a job the studio can reuse a smaller installed variant. Ollama manages CPU and GPU placement. These rules estimate capacity. Small models can struggle with long outlines and citation accuracy. Set `model` to a local Ollama tag with structured output support to override the choice. Reload the model with `ollama pull TAG` if it is missing. A GPU is optional for narration, graphic cards and encoding.
 
-The studio targets 140 words per minute by default. Adjust `wpm` for your material or narrator. An hour at the default calls for about 8,400 words. Ninety minutes calls for about 12,600. It measures each WAV, uses a cumulative frame clock to avoid rounding drift, and applies pitch-preserving tempo correction in the range 0.75–1.30. Automatic Ollama jobs can rewrite once using a calibrated word budget. Review jobs and verbatim scripts report a suggested adjustment when speech falls outside that range.
+The standard preset targets 140 words per minute by default. Adjust `wpm` for your material or narrator. An hour at the default calls for about 8,400 words. Ninety minutes calls for about 12,600. It measures each WAV, uses a cumulative frame clock to avoid rounding drift, and applies pitch-preserving tempo correction in the range 0.75–1.30. Automatic Ollama jobs can rewrite once using a calibrated word budget. Review jobs and verbatim scripts report a suggested adjustment when speech falls outside that range.
 
 ## Finding existing footage and images
 
@@ -328,6 +359,9 @@ These commands are alternatives. A successful upload writes `upload.json`. Inter
 Keep private files outside Git. The repository ignores model weights, working directories, JSON credentials, tokens and virtual environments. Check staged files before committing.
 
 ## Verification
+
+Sleep preset checks on Linux used disposable test fixtures. A two-minute run with the supplied Moon script, real M1 speech, three solid-colour backgrounds and synthesized ambience completed all eight stages at 640 × 360, 60 fps. It decoded 7,200 frames with only audio and video, measured −18.0 LUFS and used a final tempo multiplier of 1.006. A separate eight-second 4K60 fixture with two backgrounds and test tones passed all 480 frames. Tests also cover 60-, 90-, 132- and 180-minute planning. These checks do not establish full-length 4K render times or real-world media coverage.
+
 
 The watch-page integration test substitutes a local video for the network transfer, then checks selection, cache reuse and a 240-frame export with only audio and video. A separate live check used the Commons link above. The local model selected seconds 20–24 and the second run reused the download. Availability varies by provider.
 

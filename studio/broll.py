@@ -89,11 +89,15 @@ def prepare(folder, config, scenes, log):
     from . import watch
     from .trailer_import import acquire_registered
 
-    watch.acquire_registered(report, config, log)
-    if any(trailers.purpose(s["text"]) for s in scenes):
+    resting = config.get("preset") == "sleep"
+    if not resting:
+        watch.acquire_registered(report, config, log)
+    if not resting and any(trailers.purpose(s["text"]) for s in scenes):
         acquire_registered(report, config, log)
     inventory = assets.inventory()
     catalog = [(p, m) for p, m in inventory if cleared(m)]
+    if resting:
+        catalog = [(p,m) for p,m in catalog if p.suffix.lower() in assets.IMAGES and not trailers.is_trailer(m)]
     existing = {m.get("candidate") for _, m in inventory}
     wanted = Counter(p["work"] for p in report["plan"])
     for item in report["works"]:
@@ -113,6 +117,8 @@ def prepare(folder, config, scenes, log):
             if count >= max(6, 2 * wanted[name]) and c["id"] not in priority and c["kind"] != "footage":
                 break
             if c["kind"] == "footage":
+                if resting:
+                    continue
                 if clips >= min(3, wanted[name]):
                     continue
                 clips += 1
@@ -252,6 +258,7 @@ def matches_cue(text, cue):
 
 
 def allocate(folder, config, scenes, report, catalog, log, estimate=False):
+    resting = config.get("preset") == "sleep"
     model, rows = build_index(report, catalog, config, log)
     matrix = np.stack([row["vector"] for row in rows]) if model and rows else None
     previous = None
@@ -271,9 +278,16 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
         item = next(w for w in report["works"] if w["name"] == name)
         line = scene["text"]
         tags = scout.words(line)
-        semantic = matrix @ model.query(f"{name}. {line}") if matrix is not None else None
+        semantic = None
+        if matrix is not None:
+            # A long hold can span more than the local CLIP tokenizer's 77 tokens.
+            if resting and scene.get("lines"):
+                vectors = [model.query(f"{name}. {s['text']}") for s in scene["lines"]]
+                semantic = matrix @ vision.normalized(np.mean(vectors, axis=0))
+            else:
+                semantic = matrix @ model.query(f"{name}. {line}")
         ranked = []
-        reason = trailers.purpose(line)
+        reason = None if resting else trailers.purpose(line)
         bound = scene.get("dialogue")
         required = plan.get("moment")
         if required:
@@ -283,6 +297,8 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
             if name not in row["works"]:
                 continue
             credit = row["credit"]
+            if resting and (row["limit"] is not None or trailers.is_trailer(credit)):
+                continue
             if credit.get("moment") != required and not (reason and trailers.is_trailer(credit)):
                 continue
             if credit.get("cue") and not matches_cue(line, credit["cue"]):
@@ -413,13 +429,14 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
                 length = row["limit"]
             else:
                 pinned = [pair for pair in choices if pair[1]["credit"].get("cue") or required]
-                if pinned:
-                    score, row = max(pinned, key=lambda pair: pair[0])
+                if pinned or resting:
+                    score, row = max(pinned or choices, key=lambda pair: pair[0])
                     length = min(left, row["limit"] or left)
                 else:
                     score, row, length, _ = characters.choose(choices, plan, left, fps, covered)
             if (
-                not targets
+                not resting
+                and not targets
                 and not required
                 and not row["credit"].get("cue")
                 and not row["limit"]
@@ -444,7 +461,7 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
                 "transition": scene["transition"] if not shots else "cut",
                 "motion": scene["motion"],
             }
-            if not row["limit"] and not shots and i and i % 3 == 0 and length >= 3 * fps:
+            if not resting and not row["limit"] and not shots and i and i % 3 == 0 and length >= 3 * fps:
                 shot["transition"] = "fade"
             if trailers.is_trailer(row["credit"]):
                 key = row["credit"]["source"], row["credit"]["edition"]
@@ -515,7 +532,8 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
             )
         if shots:
             scene.update(shots=shots, asset=shots[0]["asset"], credit=shots[0]["credit"])
-    pair_comparisons(scenes, matches_log, fps)
+    if not resting:
+        pair_comparisons(scenes, matches_log, fps)
     save(folder / "clips.json", {"estimated": estimate, "clips": clip_log})
     save(folder / "characters.json", {"estimated": estimate, "fps": fps, "scenes": matches_log})
     if matches_log:

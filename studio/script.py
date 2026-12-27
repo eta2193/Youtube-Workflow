@@ -101,15 +101,28 @@ def write(folder, config, research, log):
     n = math.ceil(budget / 450)
     if len(evidence) < n or sum(len(e["text"].split()) for e in evidence) < budget * 0.65:
         raise ValueError("Insufficient evidence for this duration. Add more source material.")
-    groups = [evidence[i * len(evidence) // n : (i + 1) * len(evidence) // n][:14] for i in range(n)]
+    groups = [
+        evidence[i * len(evidence) // n : (i + 1) * len(evidence) // n][:14] for i in range(n)
+    ]
     brief = f"Topic: {config['topic']}. Style: {config['style']}. English spoken prose."
+    if config.get("preset") == "sleep":
+        brief += (
+            " Write a calm bedtime documentary for a listener who may drift in and out. "
+            "Anchor each passage in a familiar place, time or concrete object. "
+            "Move gently between topics, returning to a familiar detail without repeating lines. "
+            "Use natural 12 to 22 word sentences with soft endings. Avoid teasers, dramatic "
+            "questions, calls to action, dense lists, graphic detail and instructions to the listener. "
+            "Keep all claims and descriptions grounded in the supplied evidence. Never invent sensory details."
+        )
     review = next((e for e in evidence if e["text"].startswith("Trailer observations for ")), None)
     if config.get("require_trailer") and review and review not in groups[0]:
         groups[0].append(review)
     plan = folder / "outline.json"
     if not plan.exists():
         hints = [[e["title"], e["text"][:130]] for group in groups for e in group[:1]]
-        schema = {"titles": {"type": "array", "items": {"type": "string"}, "minItems": n, "maxItems": n}}
+        schema = {
+            "titles": {"type": "array", "items": {"type": "string"}, "minItems": n, "maxItems": n}
+        }
         titles = ask(
             config,
             f"{brief} Make exactly {n} distinct chapter titles in order, "
@@ -126,7 +139,9 @@ def write(folder, config, research, log):
     for i, group in enumerate(groups):
         log(f"Writing chapter {i + 1}/{n}")
         path = folder / f"chapter-{i:03}.json"
-        target = max(round(budget / n * 0.9), min(round(budget / n * 1.1), round(remaining / (n - i))))
+        target = max(
+            round(budget / n * 0.9), min(round(budget / n * 1.1), round(remaining / (n - i)))
+        )
         if not path.exists():
             schema = chapter_schema(group, target)
             count = schema["passages"]["minItems"]
@@ -134,11 +149,15 @@ def write(folder, config, research, log):
                 f"{brief} Outline: {titles}. Now write ONLY chapter {i + 1}, {titles[i]}. "
                 f"Continue consistently without repeating earlier material. Previous ending: {history}. "
                 f"Write {target} words total, {count} paragraphs of about {round(target / count)} words each. No headings or notes. "
-                "Never use trailers for filler. Only when the evidence supports criticism, write a self-contained "
-                "sentence of 14 to 28 words naming the trailer, a concrete device (framing, costume, cut or line) "
-                "and how it changes meaning. For dialogue critique end that sentence with the exact short quoted "
-                "line from the evidence. Never invent a shot or quote. "
-                'Return {"passages":[{"text":"...","sources":[1]}]} using real numeric '
+                + (
+                    ""
+                    if config.get("preset") == "sleep"
+                    else "Never use trailers for filler. Only when the evidence supports criticism, write a self-contained "
+                    "sentence of 14 to 28 words naming the trailer, a concrete device (framing, costume, cut or line) "
+                    "and how it changes meaning. For dialogue critique end that sentence with the exact short quoted "
+                    "line from the evidence. Never invent a shot or quote. "
+                )
+                + 'Return {"passages":[{"text":"...","sources":[1]}]} using real numeric '
                 f"evidence IDs from the following material for every passage: {group}"
             )
             require_review = config.get("require_trailer") and i == 0 and review
@@ -150,8 +169,13 @@ def write(folder, config, research, log):
                     validate(passages, group, target)
                     if require_review:
                         from . import storyboard, trailers
-                        if not any(trailers.purpose(line) for p in passages if review["id"] in p["sources"]
-                                   for line in storyboard.split(p["text"], 38)):
+
+                        if not any(
+                            trailers.purpose(line)
+                            for p in passages
+                            if review["id"] in p["sources"]
+                            for line in storyboard.split(p["text"], 38)
+                        ):
                             raise ValueError("Include a cited, self-contained trailer critique.")
                     break
                 except (KeyError, TypeError, ValueError) as exc:

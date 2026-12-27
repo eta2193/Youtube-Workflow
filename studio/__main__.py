@@ -19,6 +19,9 @@ def main():
     make = commands.add_parser("make")
     make.add_argument("topic")
     make.add_argument("--minutes", type=int)
+    make.add_argument("--preset", choices=("standard", "sleep"))
+    make.add_argument("--sleep-music", help="ambient, off or an approved filename in library/music")
+    make.add_argument("--sleep-wpm", type=int)
     make.add_argument("--source", help="UTF-8 text file or directory")
     make.add_argument("--writer", choices=("ollama", "extract"))
     make.add_argument("--voice", choices=VOICES)
@@ -67,6 +70,7 @@ def main():
         config = defaults()
         if args.command == "demo":
             config.update(
+                preset="standard",
                 topic="Why the Moon changes shape",
                 writer="extract",
                 minutes=2,

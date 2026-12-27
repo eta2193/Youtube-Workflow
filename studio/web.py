@@ -8,7 +8,7 @@ import requests
 from flask import Flask, abort, redirect, render_template, request, send_file, url_for
 from waitress import serve
 
-from . import assets, scout
+from . import assets, music_library, scout
 from .assets import artwork
 from .common import JOBS, RESOLUTIONS, ROOT, defaults, hardware, read, save
 from .voices import VOICES
@@ -27,6 +27,7 @@ FILES = {
     "script.md",
     "credits.txt",
     "quality.json",
+    "sleep-timing.json",
     "render-stats.json",
     "script.json",
     "assets.json",
@@ -82,6 +83,7 @@ def index():
         config=defaults(),
         token=token,
         voices=VOICES,
+        music_tracks=[p.name for p, _ in music_library.tracks()],
         sizes=RESOLUTIONS,
         machine=hardware(),
         sources=sources(),
@@ -219,6 +221,10 @@ def make():
     if config["source"] and config["source"] not in sources():
         abort(400)
     try:
+        config["preset"] = request.form.get("preset", config["preset"])
+        if config["preset"] == "sleep":
+            config["sleep_music"] = request.form.get("sleep_music", config["sleep_music"])
+            config["sleep_wpm"] = int(request.form.get("sleep_wpm", config["sleep_wpm"]))
         config["require_trailer"] = request.form.get("require_trailer") == "on"
         config["minutes"] = int(request.form["minutes"])
         config["still_seconds"] = float(request.form.get("still_seconds", config["still_seconds"]))
@@ -226,8 +232,8 @@ def make():
         if request.form.get("scout") and config["visual"] not in ("Sourced", "Library"):
             abort(400, "Select Sourced or Library for a source report")
         folder = create(config)
-    except ValueError:
-        abort(400)
+    except ValueError as exc:
+        abort(400, str(exc))
     submit(folder, scout.preview if request.form.get("scout") else run)
     return redirect(url_for("detail", name=folder.name))
 

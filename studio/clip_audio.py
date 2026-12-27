@@ -17,10 +17,12 @@ RATE = 48000
 
 def mode(config, line, credit, has_audio):
     from .broll import cleared
+    from .trailers import is_trailer
 
     audio = credit.get("audio")
     if (
-        not has_audio
+        is_trailer(credit)
+        or not has_audio
         or config.get("clip_audio") != "auto"
         or not isinstance(audio, dict)
         or audio.get("approved") is not True

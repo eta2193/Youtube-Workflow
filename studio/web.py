@@ -25,6 +25,7 @@ FILES = {
     "final.mp4",
     "subtitles.srt",
     "metadata.json",
+    "description.txt",
     "quality.json",
     "render-stats.json",
     "script.json",
@@ -34,6 +35,8 @@ FILES = {
     "coverage.json",
     "characters.json",
     "clips.json",
+    "trailer-audit.json",
+    "trailer-audit.txt",
     "research.json",
     "thumbnail-1.jpg",
     "thumbnail-2.jpg",
@@ -57,6 +60,8 @@ def submit(folder, task=run, **kwargs):
 
 @app.before_request
 def protect():
+    if request.endpoint == "trailers":
+        request.max_content_length = 514 * 1024**2
     if request.method == "POST" and request.form.get("token") != token:
         abort(403)
 
@@ -81,6 +86,37 @@ def index():
         machine=hardware(),
         sources=sources(),
         jobs=[(p.name, read(p / "config.json"), read(p / "state.json")) for p in jobs],
+    )
+
+
+@app.route("/trailers", methods=["GET", "POST"])
+def trailers():
+    from .trailer_import import ingest
+
+    if request.method == "POST":
+        meta = {
+            k: request.form.get(k, "").strip()
+            for k in ("source", "license", "studio", "work", "edition", "audio_license", "notes")
+        }
+        meta.update(
+            {key: request.form.get(key) == "on" for key in ("music_free", "approved", "dialogue_only")}
+        )
+        try:
+            ingest(
+                meta,
+                stream=request.files.get("video") or None,
+                url=request.form.get("download", "").strip() or None,
+                srt=request.files.get("captions") or None,
+            )
+        except (ValueError, RuntimeError, OSError, KeyError) as exc:
+            abort(400, str(exc))
+        return redirect(url_for("trailers"))
+    return render_template(
+        "trailers.html",
+        token=token,
+        work=request.args.get("work", ""),
+        source=request.args.get("source", ""),
+        imported=[m for _, m in assets.inventory() if m.get("kind") == "trailer"],
     )
 
 
@@ -141,6 +177,13 @@ def detail(name):
         config=read(folder / "config.json"),
         state=state,
         stages=STAGES,
+        audit=read(folder / "trailer-audit.json")
+        if state["status"] in ("trailer review", "complete")
+        and (folder / "trailer-audit.json").is_file()
+        else None,
+        review_id=read(folder / "quality.json")["trailer_review"]
+        if state["status"] == "trailer review"
+        else None,
         token=token,
         busy=busy,
         error=error,
@@ -208,7 +251,12 @@ def resume(name):
     stage = request.form.get("retry") or None
     if stage and stage not in STAGES:
         abort(400)
-    submit(lookup(name), retry=stage, approve=request.form.get("approve") == "yes")
+    submit(
+        lookup(name),
+        retry=stage,
+        approve=request.form.get("approve") == "yes",
+        approve_trailers=request.form.get("approve_trailers"),
+    )
     return redirect(url_for("detail", name=name))
 
 
@@ -229,7 +277,10 @@ def output(name, filename):
     folder = lookup(name)
     if filename not in FILES or not (folder / filename).is_file():
         abort(404)
-    if filename == "final.mp4" and read(folder / "state.json")["status"] != "complete":
+    if filename == "final.mp4" and read(folder / "state.json")["status"] not in (
+        "complete",
+        "trailer review",
+    ):
         abort(409)
     return send_file(folder / filename, as_attachment=filename.endswith((".srt", ".html")))
 

@@ -16,6 +16,7 @@ from . import (
     research,
     script,
     storyboard,
+    trailers,
 )
 from .common import JOBS, RESOLUTIONS, doctor, installed_model, read, save
 from .voices import VOICES
@@ -80,9 +81,15 @@ def execute(folder, c, stage, log):
         scenes = load("assets")
         quality.inspect_scenes(folder, c, scenes)
         render.render(folder, c, scenes, log)
-        return {"file": "final.mp4"}
+        return {"file": "final.mp4", "review_plan": trailers.fingerprint(scenes)}
     if stage == "quality":
-        return quality.check(folder, c, load("assets"), log)
+        scenes = load("assets")
+        rendered = load("render").get("review_plan")
+        if (rendered and rendered != trailers.fingerprint(scenes)) or (
+            not rendered and trailers.audit(c, scenes)
+        ):
+            raise ValueError("The shot plan changed or predates trailer review. Restart render.")
+        return quality.check(folder, c, scenes, log)
     return metadata.create(folder, c, load("research"), load("assets"))
 
 
@@ -91,7 +98,7 @@ def clear_chapters(folder):
         path.unlink(missing_ok=True)
 
 
-def run(folder, retry=None, approve=False, notify=print):
+def run(folder, retry=None, approve=False, notify=print, approve_trailers=False):
     with FileLock(str(folder / ".lock"), timeout=0):
         state_path = folder / "state.json"
         state = read(state_path)
@@ -107,6 +114,7 @@ def run(folder, retry=None, approve=False, notify=print):
             index = STAGES.index(retry)
             if index > len(state["done"]):
                 raise ValueError("Complete prerequisite stages first")
+            state.pop("reviewed_trailers", None)
             state.update(done=state["done"][:index], status="retry")
             save(state_path, state)
             if index <= STAGES.index("script"):
@@ -115,16 +123,30 @@ def run(folder, retry=None, approve=False, notify=print):
             if retry == "render":
                 for path in (folder / "parts").glob("*.mp4"):
                     path.unlink()
-        return continue_job(folder, config, state, state_path, approve, log)
+        return continue_job(folder, config, state, state_path, approve, log, approve_trailers)
 
 
-def continue_job(folder, config, state, state_path, approve, log):
+def continue_job(folder, config, state, state_path, approve, log, approve_trailers):
     if len(state["done"]) == len(STAGES):
         log("Already complete")
         return
     log(str(doctor()))
     while len(state["done"]) < len(STAGES):
         stage = STAGES[len(state["done"])]
+        if stage == "metadata":
+            checks = read(folder / "quality.json")
+            review = checks.get("trailer_review")
+            if review:
+                trailers.verify_review(folder, checks)
+                if state.get("reviewed_trailers") != review:
+                    if state["status"] != "trailer review" or approve_trailers not in (True, review):
+                        state.update(status="trailer review", stage=stage)
+                        save(state_path, state)
+                        log(
+                            f"Check the trailer excerpts in final.mp4 and {folder / 'trailer-audit.txt'} before approval."
+                        )
+                        return
+                    state["reviewed_trailers"] = review
         if stage == "storyboard" and config["automation"] == "Review script" and not approve:
             state.update(status="review", stage=stage)
             save(state_path, state)

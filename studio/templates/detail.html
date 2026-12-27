@@ -5,12 +5,38 @@
 <p>{{config.minutes}} min · {{config.resolution}} · {{config.fps}} fps · {{config.voice}} · {{name}}</p>
 <div class="layout">
 <section class="panel">
-{% if state.status == 'complete' and not busy %}
-<video controls preload="metadata" src="/jobs/{{name}}/final.mp4">
+{% if state.status in ('complete','trailer review') and not busy %}
+<video id="preview" controls preload="metadata" src="/jobs/{{name}}/final.mp4">
 <track default kind="captions" srclang="en" label="English" src="/jobs/{{name}}/subtitles.vtt">
 </video>
-<p><a download href="/jobs/{{name}}/final.mp4">Save MP4</a> · <a href="/jobs/{{name}}/subtitles.srt">Subtitles</a> · <a href="/jobs/{{name}}/metadata.json">Metadata</a> · <a href="/jobs/{{name}}/quality.json">Checks</a>{% if (folder / "render-stats.json").is_file() %} · <a href="/jobs/{{name}}/render-stats.json">Render stats</a>{% endif %}</p>
+{% if audit %}
+<h2>Trailer review</h2>
+<p><a href="/jobs/{{name}}/trailer-audit.txt">Timestamped log</a> · <a href="/jobs/{{name}}/trailer-audit.json">JSON</a></p>
+{% for row in audit.clips %}
+<article class="step">
+<a href="#preview" data-start="{{row.start}}">Play {{'%02d:%02d:%02d'|format(row.start//3600,row.start//60%60,row.start%60)}}</a> · Scene {{row.scene}} · {{row.purpose}}
+<p>{{row.analysis}}</p>
+<p>{{row.source}}<br>{{row['in']|round(3)}}–{{row.out|round(3)}}s in source · {{row.audio}}</p>
+{% if row.line %}<p>“{{row.line}}” · {{row.audio_license}}</p>{% endif %}
+</article>
+{% endfor %}
+<script>
+const player=document.querySelector('video');
+document.querySelectorAll('[data-start]').forEach(link=>link.onclick=()=>{player.currentTime=Number(link.dataset.start);player.play()});
+</script>
+{% endif %}
+{% if state.status=="trailer review" %}
+<p>Check the actual commentary, timing, credits and any isolated dialogue. A short excerpt or a source label cannot establish fair dealing or prevent a platform claim.</p>
+<form action="/jobs/{{name}}" method="post">
+<input type="hidden" name="token" value="{{token}}">
+<label><input required type="checkbox" name="approve_trailers" value="{{review_id}}"> I reviewed every excerpt, its direct analysis, and the basis for using it.</label>
+<button>Approve edit and finish</button>
+</form>
+<p>To revise, change the script or library and restart from storyboard or narration.</p>
+{% else %}
+<p><a download href="/jobs/{{name}}/final.mp4">Save MP4</a> · <a href="/jobs/{{name}}/subtitles.srt">Subtitles</a> · <a href="/jobs/{{name}}/metadata.json">Metadata</a>{% if (folder / "description.txt").is_file() %} · <a href="/jobs/{{name}}/description.txt">Description and credits</a>{% endif %} · <a href="/jobs/{{name}}/quality.json">Checks</a>{% if (folder / "render-stats.json").is_file() %} · <a href="/jobs/{{name}}/render-stats.json">Render stats</a>{% endif %}</p>
 <div class="grid">{% for i in [1,2] %}<a download href="/jobs/{{name}}/thumbnail-{{i}}.jpg"><img src="/jobs/{{name}}/thumbnail-{{i}}.jpg" alt="Thumbnail {{i}}"></a>{% endfor %}</div>
+{% endif %}
 {% else %}
 <h2>{{"Queued" if busy and state.status != "running" else state.status|capitalize}}</h2>
 <progress value="{{state.done|length}}" max="{{stages|length}}"></progress>

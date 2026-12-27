@@ -105,7 +105,7 @@ python -m studio make "Moon" --source examples/moon.txt --writer extract --minut
 
 - [visuals.toml](visuals.toml) contains editable disambiguation profiles. The example profiles connect the two ages of Sheldon to different series and distinguish the Secret Wars comic from film comparisons. Cues such as school, apartment, comic or trailer influence scene ranking. The Moon profile also distinguishes incompatible phases. Put narrow triggers first. For a title without a profile, the local Ollama writer suggests up to five works or concrete search subjects from the title and excerpts. With `--no-model`, verbatim mode or unavailable Ollama, the fallback looks for named TV characters in Wikipedia introductions and otherwise searches by topic. Such lookups can miss aliases, works or exact scenes. A suggested adaptation is a search lead, never evidence of continuity or plot.
 - Remote discovery uses the [TVmaze API](https://www.tvmaze.com/api) for episode stills and descriptions, Disney Movies gallery metadata and official trailer links for supported films, English Wikipedia article images for comics and fallback leads, and [Wikimedia Commons](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia) for general subjects. Responses are cached locally for 24 hours. For general subjects, a preview searches one page of up to 36 Commons results. A storyboard can expand this to 12 pages per subject. When topic matches tie, the search favors higher resolution photos up to 4K. The service can return fewer results or be temporarily unavailable. A blocked page, missing gallery or changed provider layout can reduce coverage. TVmaze metadata attribution and share-alike terms apply separately from image rights. Article images can be small, and cover art does not establish a specific interior panel.
-- Only Commons files identified as public domain, CC0 or CC BY 4.0 with appropriate metadata pass the remote automatic filter. Check the source pages before publishing. A five-second limit confers no rights. Other online material stays in review until authorized. Trailer links are for reference. Add authorized video files locally. There is no automatic ripping of streams, acquisition of protected soundtracks or licensing service.
+- Only Commons files identified as public domain, CC0 or CC BY 4.0 with appropriate metadata pass the remote automatic filter. Check the source pages before publishing. A five-second limit confers no rights. Other online material stays in review until authorized. Trailer listings identify official pages. Use the separate trailer importer described below. There is no automatic ripping of streams, acquisition of protected soundtracks or licensing service.
 - [CLIP](https://huggingface.co/Xenova/clip-vit-base-patch32) runs locally via ONNX Runtime. The first Sourced run with usable files downloads about 156 MB of pinned models and tokenizer data. Library mode uses cached weights only. If unavailable, the job logs the fallback to metadata. Set `vision = false` to opt out or tune `clip_min` in config.toml. CLIP compares the narration to actual frames. Its scores are relative similarities, so inspect the result before publishing. Cached embeddings live in `.cache/vision/`.
 - The editor ranks cleared assets by work, character evidence, visual similarity, narration cues and prior usage. Multiple shots can cover one narration segment. A framing effect preserves portrait images and comic pages. Credits are included in the description. Long productions may require an expanded library and editing credits to fit YouTube’s description limit.
 
@@ -119,7 +119,48 @@ For a specific trailer or episode, use a cleared local file such as `library/fil
 2. With the local model available, the planner samples twice per second. It prefers videos for action and trailer cues. To locate a spoken line, optionally add a matching UTF-8 `trailer.srt` next to the video. Shared words at the cue start help rank the clip even when the source audio stays muted. Fast cuts, dissolves, indirect references and near-identical shots can confuse these checks.
 3. Use **Review matches and permissions → Selected video excerpts** to inspect the script line, source time range and audio decision or jump to the edit in a completed film. The same data is in `clips.json`. Restart at **assets** after changing labels or supplying new subtitles.
 
-### Source sound
+### Official trailer reviews
+
+Supertonic M1 remains the default narrator. The trailer path treats excerpts as evidence for criticism or comparison. These are editorial safeguards. Australian fair dealing under Copyright Act 1968 (Cth) s 103A depends on the facts, including the actual purpose, fairness and sufficient acknowledgment. Review any related works separately. A short duration, muting, attribution or approval here cannot guarantee lawful reuse or prevent a Content ID match. Keep the source record and any permissions. The studio never submits disputes.
+
+#### Import once
+
+1. On the home page choose **Import an official trailer**, or use **Import this trailer** next to a supported official listing. Match the exact film name from the source report. Enter the edition, studio or credited maker, public source page and a publishable rights or review basis. Private contracts and authentication details belong outside these fields.
+2. Supply a local MP4, MOV, WebM or MKV file you can use. Alternatively supply an authorized, music-free direct HTTPS media download. The importer accepts up to 512 MiB and 15 minutes. It rejects watch pages, private addresses, redirects and streaming playlists. There is no extraction from YouTube or bypass of platform controls.
+3. Add any verified visual observations and an optional UTF-8 SRT. For relevant titles the Ollama writer receives those observations and a limited selection of short subtitle lines as evidence. An example observation is “In the wide shot the approaching train begins as a small shape between the tracks.” Verbatim mode leaves your input intact.
+4. The importer normally removes the entire audio stream. For dialogue, the first audio track must already contain only cleared speech, with no music or effects. Confirm this explicitly, supply its usage basis and include accurately timed subtitles. The studio trusts your declaration. If the file contains a mix, leave this option off. The studio does not isolate voices from soundtracks.
+5. Provide other cleared visuals for cutaways. Create a new production, or restart from research for new writer evidence or narration for updated clip selection. Original source files remain untouched.
+
+For repeat productions, **Sourced** can import matching, pre-approved, music-free direct downloads from the optional local file `library/trailer-sources.json`. **Library** never accesses this catalogue online. The example is disabled and uses placeholder URLs. Replace the public fields and set both flags to true only after checking them. Use the studio import form for dialogue.
+
+```json
+[
+  {
+    "work": "Last Train",
+    "edition": "Official Trailer",
+    "studio": "Example Studio",
+    "source": "https://studio.example/last-train",
+    "download": "https://media.example/last-train-silent.mp4",
+    "license": "Replace with the public use basis",
+    "notes": "Verified shot details for the writer",
+    "approved": false,
+    "music_free": false
+  }
+]
+```
+
+#### What earns an excerpt
+
+Write a single English sentence that names the trailer or teaser, identifies a specific device and explains its effect. For example, “The trailer’s wide shot makes the train look tiny, then lets it grow until it dominates the frame.” Simple plot summaries and general mentions are ineligible. These language checks and visual matches are estimates. Ensure every selected moment supports the actual argument.
+
+- One trailer excerpt can open an eligible sentence. It must be under the commentary, within a detected shot, at most three seconds long and followed by at least one second of separate material. Adjacent trailer excerpts and overlapping source reuse fail checks. Supply credited stills, comic panels or independent footage for the remainder. Missing coverage pauses production.
+- The first use carries a rendered source label identifying the film, edition and studio. The source video track always plays muted, even if generic sound effects are approved elsewhere.
+- To discuss a line, put the exact SRT cue in double quotes at the end of the sentence. For example, `The trailer turns a routine announcement into a warning with one line, "Last train home."` In **Auto**, a qualifying dialogue-only cue of two or more words lasting 0.3–2 seconds can replace M1 reading the quotation. M1 delivers the analysis, pauses, and the recorded line plays over the cutaway with its own caption. If unavailable, M1 reads the text. **Mute all clips** always keeps the narrator.
+- Use **Trailer review** to play each actual edit, check the analysis, source, on-screen credit and any dialogue, then approve the batch to finish. If necessary, revise the source or script and restart. In the CLI use `python -m studio resume JOB --approve-trailers` after reviewing the preview and log. This is separate from script approval and never publishes the video.
+- The job folder contains `trailer-audit.txt` and `trailer-audit.json` with output times, source intervals, review purpose, commentary, dialogue and MP4 checksum. The **Sources & Attribution** section appears in `description.txt` and `metadata.json`. Upload checks the reviewed audit, video checksum and required trailer credits. Retain the source library, SRT and job files until publication. Rebuild older trailer jobs from storyboard to apply the new checks.
+
+
+### Sound for ordinary stock footage
 
 **Mute all clips** keeps just the voiceover. **Auto** also defaults to silence for each source clip. A line such as “Listen to the rush of water” can enable separately approved ambience or effects under the narrator. To enable this for your own music-free recording, include this field alongside the source, license, work and tags in the individual `trailer.mp4.json` file. Collection-level sound approval is ignored.
 
@@ -147,12 +188,14 @@ Sourced and Library read the actual narration scene by scene. For example, “Do
 
 ### Local collections
 
-For a licensed trailer, episode, set of stills, or exported comic pages, put the files together in a folder such as `library/film/`. One `collection.json` in that same directory can credit the entire set. Replace the placeholders with real information and use the exact work name in the scout report. File-specific sidecars take priority. A license entry declares that you have checked the rights. Set `"approved": false` to exclude a file or collection. Never mix assets with different terms under one license.
+For an episode, set of stills, or exported comic pages, put the files together in a folder such as `library/film/`. One `collection.json` in that same directory can credit the entire set. Replace the placeholders with real information and use the exact work name in the scout report. File-specific sidecars take priority. A license entry declares that you have checked the rights. Set `"approved": false` to exclude a file or collection. Never mix assets with different terms under one license.
 
 ```json
 {
   "work": "Avengers: Doomsday",
   "kind": "trailer",
+  "edition": "Official Trailer",
+  "studio": "REPLACE with credited studio",
   "tags": ["Doctor Doom", "trailer", "Victor von Doom"],
   "source": "REPLACE with the source and required credit",
   "license": "REPLACE with the applicable permission",
@@ -236,7 +279,9 @@ Keep private files outside Git. The repository ignores model weights, working di
 
 A four-core Linux CPU generated 114 seconds of new Supertonic M1 speech for the two-minute Moon script in 34.2 seconds including loading. A separate short-line comparison took 2.4 seconds for M1 and 83.9 seconds for Atlas, excluding loading. The processes shared CPU time during that comparison. These timings are hardware and text dependent.
 
-Three 4K60 checks ran on the same machine.
+Four 4K60 checks ran on the same machine.
+
+- A 14-second original mock trailer review used CC0 train footage, two three-second excerpts, separate analysis cards, M1 narration and an isolated M5 line. All 840 frames passed decoding. The direct publisher download test used a simulated HTTPS response. No commercial trailer, live platform upload or Content ID check was involved.
 
 - A 12-second M1 demonstration used three public-domain or CC0 Commons clips placed into one unlabeled source reel with an original filtered noise effect. The workflow detected cuts at 6.4 and 12.8 seconds, reordered the moments to follow the script, and enabled the effect only on the waterfall cue. All 720 frames passed full decode. A separate integration test checks for sound in the final AAC track during an approved cue and its absence during a muted scene.
 

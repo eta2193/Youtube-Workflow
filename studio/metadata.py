@@ -1,5 +1,6 @@
 from collections import Counter
 
+from . import trailers
 from .assets import terms, thumbnails
 from .common import save
 from .render import stamp
@@ -23,6 +24,11 @@ def create(folder, config, research, scenes):
     for scene in scenes:
         for shot in scene.get("shots", [scene]):
             meta = shot["credit"]
+            if trailers.is_trailer(meta):
+                credits.add(trailers.attribution(meta))
+                if scene.get("dialogue"):
+                    credits.add(f"Dialogue · {meta['source']} — {scene['dialogue']['license']}")
+                continue
             if shot.get("clip_audio", "mute") != "mute":
                 credits.add(f"Sound · {meta['source']} — {meta['audio']['license']}")
             credits.add(" — ".join(filter(None, [meta.get("author"), meta["source"], meta["license"]])))
@@ -32,7 +38,7 @@ def create(folder, config, research, scenes):
     text = (
         f"{topic}\n\n{scenes[0]['text']}\n\n"
         + "\n".join(chapters)
-        + "\n\nSources and adaptations\n"
+        + "\n\nSources & Attribution\n"
         + "\n".join(sources + credits)
     )
     if "CC BY-SA" in text:
@@ -75,6 +81,7 @@ def create(folder, config, research, scenes):
         "chapters": chapters,
         "tags": [k for k, _ in words.most_common(12)],
     }
+    (folder / "description.txt").write_text(text, encoding="utf-8")
     save(folder / "metadata.json", data)
     thumbnails(folder, config, scenes)
     return data

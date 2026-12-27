@@ -2,12 +2,25 @@ import re
 
 
 def sentences(text):
-    return [s.strip() for s in re.split(r"(?<=[.!?])\s+", " ".join(text.split())) if s.strip()]
+    return [
+        s.strip()
+        for s in re.split(r'(?:(?<=[.!?])|(?<=[.!?]["”]))\s+', " ".join(text.split()))
+        if s.strip()
+    ]
 
 
 def split(text, limit):
     group = []
     for sentence in sentences(text):
+        if (
+            re.search(r"\b(trailer|teaser)\b", sentence, re.IGNORECASE)
+            and len(sentence.split()) <= limit
+        ):
+            if group:
+                yield " ".join(group)
+                group = []
+            yield sentence
+            continue
         words = sentence.split()
         while words:
             if len(group) + len(words) > limit and group:

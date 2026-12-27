@@ -31,6 +31,7 @@ def main():
     resume.add_argument("job")
     resume.add_argument("--from-stage", choices=STAGES)
     resume.add_argument("--approve", action="store_true")
+    resume.add_argument("--approve-trailers", action="store_true")
     publish = commands.add_parser("upload")
     publish.add_argument("job")
     publish.add_argument("--visibility", choices=("private", "unlisted", "public"))
@@ -57,7 +58,7 @@ def main():
         print(folder / "sources.html")
         print(folder / "scout.json")
     elif args.command == "resume":
-        run(job(args.job), args.from_stage, args.approve)
+        run(job(args.job), args.from_stage, args.approve, approve_trailers=args.approve_trailers)
     elif args.command == "upload":
         from .publishing import upload
 

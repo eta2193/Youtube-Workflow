@@ -5,7 +5,7 @@ import textwrap
 import time
 import wave
 
-from . import clip_audio, encoding
+from . import clip_audio, encoding, trailers
 from .assets import VIDEOS
 from .common import ROOT, command, save
 from .narration import inspect_audio
@@ -21,7 +21,7 @@ def stamp(t):
 
 def captions(scenes):
     cues = []
-    for scene in scenes:
+    for scene in (span for s in scenes for span in trailers.spans(s)):
         lines = textwrap.wrap(scene["text"], 41)
         groups = ["\n".join(lines[i : i + 2]) for i in range(0, len(lines), 2)]
         length = sum(map(len, groups))
@@ -59,6 +59,7 @@ def segment(folder, config, scene, encoder=encoding.CPU):
         scene["transition"],
         scene.get("offset"),
         scene.get("credit", {}).get("kind"),
+        scene.get("source_label"),
         "fit-v3",
         encoding.options(encoder, fps),
     )
@@ -101,6 +102,19 @@ def segment(folder, config, scene, encoder=encoding.CPU):
             filters = f"{fit},format=yuv420p,loop=loop=-1:size=1:start=0,settb=1/{fps},setpts=N"
     if scene["transition"] == "fade":
         filters += f",fade=t=in:s=0:n={max(1, min(count // 3, round(fps * 0.35)))}"
+    video_filters = ["-vf", filters]
+    if scene.get("source_label"):
+        card = dest.with_suffix(".credit.png")
+        trailers.credit_card(card, scene["source_label"], w, h)
+        inputs.extend(["-i", str(card)])
+        video_filters = [
+            "-filter_complex_threads",
+            "2",
+            "-filter_complex",
+            f"[0:v]{filters}[base];[base][1:v]overlay=x={w // 40}:y={h // 25}:eof_action=repeat[v]",
+            "-map",
+            "[v]",
+        ]
     tmp = dest.with_suffix(".partial.mp4")
     command(
         "ffmpeg",
@@ -111,8 +125,7 @@ def segment(folder, config, scene, encoder=encoding.CPU):
         "2",
         *inputs,
         "-an",
-        "-vf",
-        filters,
+        *video_filters,
         "-frames:v",
         str(count),
         "-r",
@@ -168,6 +181,7 @@ def render_track(parts, config, shots, encoder, log):
 
 
 def render(folder, config, scenes, log):
+    trailers.audit(config, scenes)
     parts = folder / "parts"
     parts.mkdir(exist_ok=True)
     shots = [shot for scene in scenes for shot in scene.get("shots", [scene])]

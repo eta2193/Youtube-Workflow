@@ -4,7 +4,7 @@ import subprocess
 from collections import Counter
 from fractions import Fraction
 
-from . import moments
+from . import moments, trailers
 from .assets import VIDEOS
 from .common import ROOT, save
 from .narration import inspect_audio
@@ -18,6 +18,7 @@ def digest(path):
 
 
 def inspect_scenes(folder, config, scenes):
+    reviews = trailers.audit(config, scenes)
     end = 0
     spoken = set()
     audio = set()
@@ -87,10 +88,11 @@ def inspect_scenes(folder, config, scenes):
             previous = key
     if abs(end - config["minutes"] * 60) > 0.01:
         raise ValueError("Storyboard misses duration target")
+    return reviews
 
 
 def check(folder, config, scenes, log):
-    inspect_scenes(folder, config, scenes)
+    reviews = inspect_scenes(folder, config, scenes)
     path = folder / "final.mp4"
     if (folder / "subtitles.srt").read_text(encoding="utf-8") != captions(scenes):
         raise ValueError("Missing or stale subtitles")
@@ -143,6 +145,11 @@ def check(folder, config, scenes, log):
         "streams": list(tracks),
         "sha256": digest(path),
     }
+    if reviews:
+        report["trailer_review"] = trailers.write_log(folder, reviews, report["sha256"])
+    else:
+        for suffix in ("txt", "json"):
+            (folder / f"trailer-audit.{suffix}").unlink(missing_ok=True)
     save(folder / "quality.json", report)
     return report
 

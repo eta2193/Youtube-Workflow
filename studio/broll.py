@@ -6,7 +6,7 @@ from collections import Counter
 import numpy as np
 import requests
 
-from . import assets, characters, clip_audio, moments, scout, vision
+from . import assets, characters, clip_audio, moments, scout, trailers, vision
 from .common import ROOT, read, save
 from .render import probe
 
@@ -85,6 +85,10 @@ def matches(item, path, meta):
 
 def prepare(folder, config, scenes, log):
     report = scout.discover(folder, config, scenes, log)
+    from .trailer_import import acquire_registered
+
+    if any(trailers.purpose(s["text"]) for s in scenes):
+        acquire_registered(report, config, log)
     inventory = assets.inventory()
     catalog = [(p, m) for p, m in inventory if cleared(m)]
     existing = {m.get("candidate") for _, m in inventory}
@@ -152,6 +156,9 @@ def build_index(report, catalog, config, log):
             log(f"Could not index {path.name}: {exc}")
             continue
         for window in windows:
+            if video and trailers.is_trailer(meta):
+                # Only score frames within the shorter trailer excerpt.
+                window["limit"] = min(window["limit"], trailers.MAX_VISUAL * config["fps"])
             regions = vector = None
             if model:
                 start = window["offset"]
@@ -187,6 +194,8 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
     model, rows = build_index(report, catalog, config, log)
     matrix = np.stack([row["vector"] for row in rows]) if model and rows else None
     previous = None
+    credited = set()
+    since_trailer = config["fps"]
     used_ranges = {}
     clip_log = []
     abundance = Counter(w for row in rows if row["limit"] is None for w in row["works"])
@@ -202,19 +211,57 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
         tags = scout.words(line)
         semantic = matrix @ model.query(f"{name}. {line}") if matrix is not None else None
         ranked = []
+        reason = trailers.purpose(line)
+        bound = scene.get("dialogue")
+        left = scene.get("frames", round(fps * 60 * len(line.split()) / config["wpm"]))
         for j, row in enumerate(rows):
             if name not in row["works"]:
                 continue
             if scout.conflicts(item, line, " ".join(row["credit"]["tags"])):
                 continue
             similarity = float(semantic[j]) if semantic is not None else 0
+            trailer = trailers.is_trailer(row["credit"])
+            if trailer:
+                if (
+                    not reason
+                    or not row["limit"]
+                    or not trailers.valid(row["credit"])
+                    or since_trailer < fps
+                ):
+                    continue
+                if bound and (
+                    row["asset"] != bound["asset"] or abs(row["offset"] - bound["start"]) > 0.001
+                ):
+                    continue
+                # Reserve a full second for a separate cutaway and keep all motion under the review.
+                cap = min(row["limit"], trailers.MAX_VISUAL * fps, left - fps)
+                if bound:
+                    cap = min(
+                        cap, int(left * scene["quote_start"] / scene["samples"]) - round(0.35 * fps)
+                    )
+                if cap < fps:
+                    continue
+                row = row | {"limit": cap}
             has_character = any(
                 set(sample).intersection(plan.get("characters", []))
                 for sample in row.get("evidence", {}).get(name, [])
             )
             cue_words = tags & row["cue_terms"]
+            quote = trailers.QUOTE.search(line) if trailer else None
+            exact = bool(quote and trailers.words(quote[1]) == trailers.words(row.get("cue", "")))
+            if trailer and quote and not exact:
+                continue
+            if (
+                trailer
+                and not exact
+                and not has_character
+                and semantic is None
+                and not (tags & row["tags"] - scout.words(name) - {"trailer", "official", "teaser"})
+            ):
+                continue
             if (
                 not has_character
+                and not exact
                 and len(cue_words) < 2
                 and semantic is not None
                 and similarity < config.get("clip_min", 0.17)
@@ -235,14 +282,18 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
                     points += 8
                 if len(cue_words) >= 2:
                     points += min(24, len(cue_words) * 6)
+            if trailer:
+                points += 25 if exact else 8
             ranked.append((points, row))
-        left = scene.get("frames", round(fps * 60 * len(line.split()) / config["wpm"]))
         shots = []
         covered = set()
         targets = plan.get("characters", [])
         while left > 0:
             choices = []
             for points, row in ranked:
+                trailer = trailers.is_trailer(row["credit"])
+                if (shots and trailer) or (not shots and bound and not trailer):
+                    continue
                 key = (row["asset"], row["offset"])
                 if uses[key] >= (1 if row["limit"] is not None else 2):
                     continue
@@ -270,7 +321,12 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
                     }
                 )
                 break
-            score, row, length, _ = characters.choose(choices, plan, left, fps, covered)
+            reviews = [pair for pair in choices if trailers.is_trailer(pair[1]["credit"])]
+            if reviews:
+                score, row = max(reviews, key=lambda pair: pair[0])
+                length = row["limit"]
+            else:
+                score, row, length, _ = characters.choose(choices, plan, left, fps, covered)
             if (
                 not targets
                 and not row["limit"]
@@ -295,12 +351,23 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
                 "transition": scene["transition"] if not shots else "cut",
                 "motion": scene["motion"],
             }
+            if trailers.is_trailer(row["credit"]):
+                key = row["credit"]["source"], row["credit"]["edition"]
+                if key not in credited:
+                    shot["source_label"] = trailers.source_label(row["credit"])
+                    credited.add(key)
+                shot["purpose"] = reason
+                since_trailer = 0
+            else:
+                since_trailer += length
             if row["limit"]:
                 used_ranges.setdefault(row["asset"], []).append((row["offset"], end))
                 shot.update(
                     cut=row["cut"],
                     cut_end=row["cut_end"],
-                    clip_audio=clip_audio.mode(config, line, row["credit"], row["has_audio"]),
+                    clip_audio="mute"
+                    if trailers.is_trailer(row["credit"]) or bound
+                    else clip_audio.mode(config, line, row["credit"], row["has_audio"]),
                 )
                 clip_log.append(
                     {

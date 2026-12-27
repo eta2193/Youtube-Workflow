@@ -4,6 +4,7 @@ import wave
 
 import numpy as np
 
+from . import trailers
 from .voices import SAMPLE_RATES, speaker
 
 
@@ -32,16 +33,19 @@ def inspect_audio(path, rate=22050):
 def narrate(folder, config, scenes, log):
     from . import broll
 
+    planned = []
     if config["visual"] in broll.MODES:
         log("Checking visual coverage before speech synthesis")
-        broll.source(folder, config, [s.copy() for s in scenes], log, estimate=True)
+        planned = broll.source(folder, config, [s.copy() for s in scenes], log, estimate=True)
     cache = folder / "speech"
     cache.mkdir(exist_ok=True)
     rate = SAMPLE_RATES[config["voice"]]
     tts = None
     total = 0
     for i, scene in enumerate(scenes):
-        key = hashlib.sha256((config["voice"] + "|" + scene["text"]).encode()).hexdigest()
+        cue = trailers.dialogue(config, scene, planned[i]["shots"][0]) if planned else None
+        line = cue["lead"] if cue else scene["text"]
+        key = hashlib.sha256((config["voice"] + "|" + line).encode()).hexdigest()
         path = cache / (key + ".wav")
         try:
             frames = inspect_audio(path, rate)
@@ -50,7 +54,7 @@ def narrate(folder, config, scenes, log):
                 log(f"Loading narrator {config['voice']}")
                 tts = speaker(config["voice"])
             started = time.monotonic()
-            result = tts.generate(scene["text"])
+            result = tts.generate(line)
             audio = np.asarray(result.samples, dtype=np.float32)
             if (
                 result.sample_rate != rate
@@ -71,6 +75,17 @@ def narrate(folder, config, scenes, log):
                 log(
                     f"{config['voice']} generated {frames / rate:.1f}s of speech in {time.monotonic() - started:.1f}s"
                 )
+        if cue:
+            # Replace just the quoted words. The narrator never competes with the source line.
+            data = trailers.extract_line(cue, rate)
+            scene.update(dialogue=cue, quote_start=frames, quote_end=frames + len(data) // 2)
+            with wave.open(str(path)) as source:
+                intro = source.readframes(frames)
+            path = cache / f"dialogue-{i}.wav"
+            with wave.open(str(path), "wb") as out:
+                out.setparams((1, 2, rate, 0, "NONE", ""))
+                out.writeframes(intro + data + bytes(2 * int(rate * 0.14)))
+            frames = inspect_audio(path, rate)
         scene.update(audio=str(path.relative_to(folder)), samples=frames)
         total += frames
         if config["voice"] == "atlas" or i % 10 == 0:

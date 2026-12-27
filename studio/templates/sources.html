@@ -2,6 +2,7 @@
 {% block content %}
 <a href="/jobs/{{name}}">← Back to production</a>
 <h1>Visual sources</h1>
+<p><a href="/trailers">Import an official trailer</a></p>
 <p>{{data.topic}}</p>
 <p>{{data.candidates|length}} external records · {{data.works|length}} subjects. Public listings and five-second cuts do not grant permission. Check the actual shot, attribution and rights before use. Episode summaries describe the story and can differ from the frame.</p>
 {% for warning in data.warnings %}<p class="error">{{warning}}</p>{% endfor %}
@@ -48,7 +49,7 @@
 {% if item.kind=="series" %}<small>Episode information adapted from <a href="https://www.tvmaze.com/api">TVmaze</a> under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA</a>.</small>{% endif %}
 {% set group=data.candidates|selectattr('work','equalto',item.name)|list %}
 {% for c in group if c.kind=='trailer' %}
-<p><a href="{{c.source}}" target="_blank" rel="noreferrer">Official trailer {{loop.index}}</a> · Add a licensed video file to the library for automatic excerpt selection.</p>
+<p><a href="{{c.source}}" target="_blank" rel="noreferrer">Official trailer {{loop.index}}</a> · <a href="{{url_for('trailers',work=item.name,source=c.source)}}">Import this trailer</a></p>
 {% endfor %}
 {% for c in group if c.image %}
 <div class="step" id="c{{c.id}}">

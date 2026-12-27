@@ -154,6 +154,11 @@ def inventory():
         if not sidecar.exists():
             continue
         meta = read(sidecar)
+        if path.suffix.lower() in VIDEOS:
+            from .trailers import TRAILER
+
+            if TRAILER.search(path.stem.replace("_"," ")):
+                meta["kind"]="trailer"
         if sidecar.name == "collection.json":
             # A work-level cast list is not evidence about individual frames.
             meta.pop("characters",None)
@@ -202,6 +207,7 @@ def assets(folder, config, scenes, log):
 
     if config["visual"] in broll.MODES:
         return broll.source(folder, config, scenes, log)
+    from .trailers import is_trailer
     catalog = inventory()
     used = Counter()
     previous = None
@@ -209,7 +215,7 @@ def assets(folder, config, scenes, log):
         query = terms(scene["text"] + " " + scene["title"] + " " + config["topic"])
         choices = []
         for path, meta in catalog:
-            if meta.get("approved") is False or meta.get("kind") == "trailer":
+            if meta.get("approved") is False or is_trailer(meta):
                 continue
             score = len(query & terms(" ".join(meta["tags"])))
             if score and path != previous and used[path] < 2:

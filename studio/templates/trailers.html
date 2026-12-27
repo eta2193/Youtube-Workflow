@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<a href="/">← Studio</a>
+<h1>Import an official trailer</h1>
+<p>Use a publisher download or a file you can lawfully use. A watch page is a source credit, not a video download. The studio keeps the imported trailer in your local library for future reviews.</p>
+<form class="panel grid" method="post" enctype="multipart/form-data">
+<input type="hidden" name="token" value="{{token}}">
+<label>Film title as listed in the source report<input required name="work" value="{{work}}"></label>
+<label>Studio or credited maker<input name="studio" required></label>
+<label>Trailer name<input name="edition" value="Official Trailer" required></label>
+<label>Official source page, public credit URL<input type="url" required name="source" value="{{source}}"></label>
+<label class="wide">Public rights or review basis<input name="license" required placeholder="Record the actual basis for this use"></label>
+<label class="wide">Verified visual details for the writer (optional)
+<textarea name="notes" maxlength="500" placeholder="Describe a specific shot, costume or comparison you have checked."></textarea></label>
+<label>Local video, up to 512 MiB<input name="video" type="file" accept=".mp4,.webm,.mov,.mkv"></label>
+<label>Or direct HTTPS download<input name="download" type="url"></label>
+<label class="wide"><input type="checkbox" name="music_free"> For a download, I confirm the direct file is authorized and contains no music.</label>
+<label>Matching subtitles (UTF-8)<input name="captions" type="file" accept=".srt"></label>
+<label>Dialogue usage basis, if applicable<input name="audio_license"></label>
+<label class="wide"><input type="checkbox" name="dialogue_only"> The entire first audio track is cleared isolated dialogue with no music or effects, and the SRT is accurate. Allow exact quoted lines.</label>
+<small class="wide">Otherwise the importer discards all audio. Never enter private terms, access tokens or credentials in public credits.</small>
+<label class="wide"><input required type="checkbox" name="approved"> I verified the official source and assessed my basis for obtaining, storing and using this file.</label>
+<button type="submit">Import trailer</button>
+</form>
+{% if imported %}<h2>Imported trailers</h2>{% for credit in imported %}<p>{{credit.work}} · {{credit.edition}} · {{credit.studio}}</p>{% endfor %}{% endif %}
+{% endblock %}

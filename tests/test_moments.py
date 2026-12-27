@@ -27,7 +27,7 @@ class MomentTest(unittest.TestCase):
         }
         self.media = self.folder / "media"
         self.media.mkdir()
-        self.path = self.media / "trailer.mp4"
+        self.path = self.media / "stock.mp4"
         self.audio = {
             "approved": True,
             "music_free": True,

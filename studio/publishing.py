@@ -12,6 +12,7 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
+from . import trailers
 from .common import read, save
 from .quality import digest
 
@@ -52,6 +53,23 @@ def upload(folder, visibility=None, approve_public=False):
         if digest(video) != read(folder / "quality.json")["sha256"]:
             raise ValueError("Video changed since quality control")
         data = read(folder / "metadata.json")
+        checks = read(folder / "quality.json")
+        if checks.get("trailer_review"):
+            review = trailers.verify_review(folder, checks)
+            if read(folder / "state.json").get("reviewed_trailers") != checks["trailer_review"]:
+                raise PermissionError("Review trailer use before uploading")
+            for row in review["clips"]:
+                if (
+                    row["source"] not in data["description"]
+                    or row.get("audio_license", "") not in data["description"]
+                ):
+                    raise ValueError("Restore trailer credits before uploading")
+        elif (folder / "assets.json").exists() and any(
+            trailers.is_trailer(shot["credit"])
+            for scene in read(folder / "assets.json")
+            for shot in scene.get("shots", [scene])
+        ):
+            raise ValueError("Rebuild trailer jobs with the review workflow before uploading")
         if len(data["description"].encode()) > 5000:
             raise ValueError("Shorten the description to 5000 bytes while preserving required credits")
         client = youtube()

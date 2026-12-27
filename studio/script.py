@@ -131,6 +131,10 @@ def write(folder, config, research, log):
                 f"{brief} Outline: {titles}. Now write ONLY chapter {i + 1}, {titles[i]}. "
                 f"Continue consistently without repeating earlier material. Previous ending: {history}. "
                 f"Write {target} words total, {count} paragraphs of about {round(target / count)} words each. No headings or notes. "
+                "Never use trailers for filler. Only when the evidence supports criticism, write a self-contained "
+                "sentence of 14 to 28 words naming the trailer, a concrete device (framing, costume, cut or line) "
+                "and how it changes meaning. For dialogue critique end that sentence with the exact short quoted "
+                "line from the evidence. Never invent a shot or quote. "
                 'Return {"passages":[{"text":"...","sources":[1]}]} using real numeric '
                 f"evidence IDs from the following material for every passage: {group}"
             )

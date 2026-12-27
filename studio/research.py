@@ -81,6 +81,14 @@ def research(config, log):
                 evidence.append(
                     {"id": len(evidence) + 1, "source": len(sources), "title": heading, "text": chunk}
                 )
+    if config.get("writer") == "ollama" and config.get("visual") in {"Library", "Sourced"}:
+        from .trailer_import import review_evidence
+
+        for title, text, url, basis in review_evidence(config, log):
+            sources.append({"title": title, "url": url, "license": basis})
+            evidence.append(
+                {"id": len(evidence) + 1, "source": len(sources), "title": title, "text": text}
+            )
     if not evidence:
         raise ValueError("No usable material. Try a shorter topic or a local .txt source.")
     return {"sources": sources, "evidence": evidence}

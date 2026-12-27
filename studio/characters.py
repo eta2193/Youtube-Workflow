@@ -57,7 +57,7 @@ def annotated(row, cast):
     if row["limit"] is None:
         labels = meta.get("characters")
     else:
-        labels = meta.get("character_windows", {}).get(str(row["offset"]))
+        labels = meta.get("character_windows", {}).get(str(row.get("anchor", row["offset"])))
     if labels is None:
         return None
     if not isinstance(labels, list) or not all(isinstance(x, str) for x in labels):
@@ -114,6 +114,7 @@ def identify(model, rows, report, config):
             if known is None:
                 unknown.append(row)
                 continue
+            row["annotated"] = True
             row.setdefault("evidence", {})[item["name"]] = [dict.fromkeys(known, "annotated")]
             if model and len(known) == 1 and row["limit"] is None:
                 references.setdefault(known[0], []).append(row["vector"])
@@ -151,8 +152,13 @@ def identify(model, rows, report, config):
 
 def evidence(row, work, names, frames, fps):
     samples = row.get("evidence", {}).get(work, [])
-    # One sample per second. A shortened edit cannot claim a later appearance.
-    shown = samples[: max(1, frames // fps)]
+    # A shortened edit cannot claim a later appearance.
+    times = row.get("sample_times")
+    shown = (
+        [s for s, t in zip(samples, times) if t < frames / fps]
+        if times is not None and not row.get("annotated")
+        else samples[: max(1, frames // fps)]
+    )
 
     def strength(sample):
         return sum(
@@ -181,7 +187,10 @@ def choose(choices, plan, left, fps, covered):
             and len(missing) > 1
             and (sequence or not together)
             and left >= len(missing)
-            and any(other["asset"] != row["asset"] for _, other in choices)
+            and any(
+                (other["asset"], other.get("cut")) != (row["asset"], row.get("cut"))
+                for _, other in choices
+            )
         ):
             length = min(length, left // len(missing))
             frame = evidence(row, plan["work"], target, length, fps)

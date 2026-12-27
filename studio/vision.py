@@ -7,6 +7,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from .common import ROOT
+from .moments import RATE
 
 MODEL = ROOT / "models" / "clip"
 REVISION = "6b7c523703ae26e39be4b03774966f8571c7f523"
@@ -64,15 +65,15 @@ class Clip:
     def index(self, path, video, detailed=False):
         stat = path.stat()
         key = hashlib.sha256(
-            f"{REVISION}/{detailed}/{path}/{stat.st_size}/{stat.st_mtime_ns}".encode()
+            f"{REVISION}/{RATE}/{detailed}/{path}/{stat.st_size}/{stat.st_mtime_ns}".encode()
         ).hexdigest()
         cache = ROOT / ".cache" / "vision" / (key + ".npy")
         if cache.exists():
             return np.load(cache, allow_pickle=False)
         if video:
-            # Character scenes need samples across each five-second window.
+            # Keep frame evidence separate until a source shot has been selected.
             width = 448 if detailed else 224
-            rate = "1" if detailed else "1/5"
+            rate = str(RATE)
             cmd = [
                 "ffmpeg",
                 "-nostdin",

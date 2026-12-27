@@ -5,7 +5,7 @@ import textwrap
 import time
 import wave
 
-from . import encoding
+from . import clip_audio, encoding
 from .assets import VIDEOS
 from .common import ROOT, command, save
 from .narration import inspect_audio
@@ -213,7 +213,14 @@ def assemble(folder, config, scenes, manifest, size, log):
     duration = config["minutes"] * 60
     rate = SAMPLE_RATES[config["voice"]]
     samples = sum(s["samples"] for s in scenes)
-    required = size + samples * 2 + duration * 16_000 + 64 * 1024**2
+    sound = clip_audio.audible(shot for scene in scenes for shot in scene.get("shots", []))
+    required = (
+        (duration * clip_audio.RATE * 2 if sound else 0)
+        + size
+        + samples * 2
+        + duration * 16_000
+        + 64 * 1024**2
+    )
     if shutil.disk_usage(folder).free < required:
         raise OSError(
             f"Need {required / 2**30:.2f} GiB free to assemble the MP4. Free space and resume to reuse encoded shots."
@@ -232,6 +239,21 @@ def assemble(folder, config, scenes, manifest, size, log):
                 out.writeframesraw(source.readframes(scene["samples"]))
     tmp = folder / "final.partial.mp4"
     log("Normalizing speech and muxing subtitles")
+    speech = (
+        f"atempo={tempo},loudnorm=I=-16:TP=-1.5:LRA=9,aresample=48000,apad,atrim=duration={duration}"
+    )
+    inputs = []
+    filters = ["-af", speech]
+    track = "1:a:0"
+    if sound:
+        effects = clip_audio.bed(folder, config, scenes)
+        inputs = ["-f", "s16le", "-ar", str(clip_audio.RATE), "-ac", "1", "-i", str(effects)]
+        track = "[mixed]"
+        filters = [
+            "-filter_complex",
+            f"[1:a]{speech}[voice];[voice][3:a]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.90:level=false:latency=true,atrim=duration={duration}[mixed]",
+        ]
+
     command(
         "ffmpeg",
         "-loglevel",
@@ -247,10 +269,11 @@ def assemble(folder, config, scenes, manifest, size, log):
         str(wav),
         "-i",
         str(captions_path),
+        *inputs,
         "-map",
         "0:v:0",
         "-map",
-        "1:a:0",
+        track,
         "-map",
         "2:s:0",
         "-c:v",
@@ -261,8 +284,7 @@ def assemble(folder, config, scenes, manifest, size, log):
         "mov_text",
         "-metadata:s:s:0",
         "language=eng",
-        "-af",
-        f"atempo={tempo},loudnorm=I=-16:TP=-1.5:LRA=9,aresample=48000,apad,atrim=duration={duration}",
+        *filters,
         "-c:a",
         "aac",
         "-b:a",
@@ -273,3 +295,5 @@ def assemble(folder, config, scenes, manifest, size, log):
     )
     tmp.replace(folder / "final.mp4")
     wav.unlink()
+    if sound:
+        effects.unlink()

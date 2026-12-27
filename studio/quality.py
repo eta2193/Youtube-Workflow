@@ -4,6 +4,7 @@ import subprocess
 from collections import Counter
 from fractions import Fraction
 
+from . import moments
 from .assets import VIDEOS
 from .common import ROOT, save
 from .narration import inspect_audio
@@ -24,7 +25,8 @@ def inspect_scenes(folder, config, scenes):
     uses = Counter()
     previous = None
     durations = {}
-    windows = set()
+    windows = {}
+    previous_video = None
     for i, scene in enumerate(scenes):
         if (
             scene["transition"] not in ("cut", "fade")
@@ -62,17 +64,25 @@ def inspect_scenes(folder, config, scenes):
                 duration = shot["frames"] / config["fps"]
                 if (
                     offset < 0
-                    or offset % 5
+                    or offset + duration > shot.get("cut_end", durations[path]) + 1e-5
                     or duration > 5
                     or offset + duration > durations[path] + 1e-5
                 ):
                     raise ValueError("Invalid video excerpt")
-                if (key, offset) in windows:
+                if moments.overlaps(windows.get(key, []), offset, offset + duration):
                     raise ValueError("Repeated video excerpt")
-                windows.add((key, offset))
+                windows.setdefault(key, []).append((offset, offset + duration))
+                if key == previous and (
+                    not previous_video
+                    or previous_video[0] == shot.get("cut")
+                    or abs(previous_video[1] - offset) < 0.1
+                ):
+                    raise ValueError("Adjacent video excerpts must show distinct moments")
+                previous_video = (shot.get("cut"), offset + duration)
             else:
+                previous_video = None
                 uses[key] += 1
-            if key == previous or uses[key] > 2:
+            if (key == previous and previous_video is None) or uses[key] > 2:
                 raise ValueError(f"Excessive visual repetition at scene {i + 1}")
             previous = key
     if abs(end - config["minutes"] * 60) > 0.01:

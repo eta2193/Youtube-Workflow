@@ -37,7 +37,7 @@ article p{margin:6px 0}strong{font-size:12px;text-transform:uppercase;letter-spa
 <article data-work="{{item.name}}">
 <strong>{{c.kind}} · {{c.license or "Review required"}}</strong>
 <p>{{c.label}}</p>
-<a rel="noreferrer" href="{{c.source}}">Open source</a>{% if c.image %} &nbsp; <a rel="noreferrer" href="{{c.image}}">View image</a>{% endif %}
+<a rel="noreferrer" href="{{c.source}}">Open source</a>{% if c.image %} &nbsp; <a rel="noreferrer" href="{{c.image}}">View {{'footage' if c.kind=='footage' else 'image'}}</a>{% endif %}
 </article>
 {% endfor %}
 </section>

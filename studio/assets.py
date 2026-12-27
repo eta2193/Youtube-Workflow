@@ -158,6 +158,7 @@ def inventory():
             # A work-level cast list is not evidence about individual frames.
             meta.pop("characters",None)
             meta.pop("character_windows",None)
+            meta.pop("audio", None)
         if not isinstance(meta.get("tags"), list) or not all(
             meta.get(k) for k in ("source", "license", "tags")
         ):

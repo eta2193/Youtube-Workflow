@@ -33,6 +33,7 @@ FILES = {
     "sources.html",
     "coverage.json",
     "characters.json",
+    "clips.json",
     "research.json",
     "thumbnail-1.jpg",
     "thumbnail-2.jpg",
@@ -102,6 +103,7 @@ def make():
     config = defaults()
     for field in ("topic", "style", "voice", "visual", "resolution", "automation", "writer", "source"):
         config[field] = request.form[field].strip()
+    config["clip_audio"] = request.form.get("clip_audio", config.get("clip_audio", "mute"))
     if config["source"] and config["source"] not in sources():
         abort(400)
     try:
@@ -163,7 +165,9 @@ def source_review(name):
             not selected
             or not basis
             or not request.form.get("confirm")
-            or not all(i in index and index[i]["image"] for i in selected)
+            or not all(
+                i in index and index[i]["image"] and index[i]["kind"] != "footage" for i in selected
+            )
         ):
             abort(400, "Select images and record your permission or license.")
         config = read(folder / "config.json")
@@ -194,6 +198,7 @@ def source_review(name):
         imported=imported,
         choices=choices,
         audit=read(folder / "characters.json") if (folder / "characters.json").exists() else None,
+        clips=read(folder / "clips.json") if (folder / "clips.json").exists() else None,
         complete=read(folder / "state.json")["status"] == "complete",
     )
 

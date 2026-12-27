@@ -23,6 +23,8 @@ def create(folder, config, research, scenes):
     for scene in scenes:
         for shot in scene.get("shots", [scene]):
             meta = shot["credit"]
+            if shot.get("clip_audio", "mute") != "mute":
+                credits.add(f"Sound · {meta['source']} — {meta['audio']['license']}")
             credits.add(" — ".join(filter(None, [meta.get("author"), meta["source"], meta["license"]])))
     credits = sorted(credits)
     if any("shots" in scene for scene in scenes):

@@ -41,6 +41,7 @@ triggers = ["Moon"]
 exclude = ["Sailor", "Knight"]
 [[profile.work]]
 name = "Moon"
+video_category = "the Moon"
 kind = "subject"
 cues = "lunar phases crescent moon sunlight earthshine"
 # Terms in one row describe incompatible depictions of a subject.

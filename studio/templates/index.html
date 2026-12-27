@@ -15,6 +15,9 @@
 {% for field,label,options in [('voice','Narrator',voices),('visual','Visual style',['Sourced','Library','Editorial','Print','Diffusion']),('resolution','Resolution',sizes),('automation','Automation',['Automatic','Review script'])] %}
 <label>{{label}}{% if field=='resolution' %} · {{config.fps}} fps{% endif %}<select name="{{field}}">{% for value in options %}<option value="{{value}}"{% if value==config[field] %} selected{% endif %}>{{value.replace("supertonic-m","Supertonic M") if field=="voice" and value.startswith("supertonic-") else "Atlas" if value=="atlas" else value}}</option>{% endfor %}</select></label>
 {% endfor %}
+<label class="wide">Source sound<select name="clip_audio">
+<option value="auto" {% if config.clip_audio=="auto" %}selected{% endif %}>Auto · cleared effects and ambience on sound cues</option>
+<option value="mute" {% if config.clip_audio!="auto" %}selected{% endif %}>Mute all clips</option></select></label>
 <small class="wide">Sourced searches online for existing media and checks your cleared library. Library keeps the search local. Editorial, Print and Diffusion allow generated visuals.</small>
 <button type="submit">Create video →</button>
 <button class="secondary" type="submit" name="scout" value="yes">Scout visuals first</button>

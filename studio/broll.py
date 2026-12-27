@@ -6,11 +6,45 @@ from collections import Counter
 import numpy as np
 import requests
 
-from . import assets, characters, scout, vision
+from . import assets, characters, clip_audio, moments, scout, vision
 from .common import ROOT, read, save
 from .render import probe
 
 MODES = ("Sourced", "Library")
+MOTION_WORDS = {
+    "trailer",
+    "clip",
+    "footage",
+    "watch",
+    "scene",
+    "runs",
+    "opens",
+    "fight",
+    "chase",
+    "explodes",
+}
+CUE_STOP = {
+    "has",
+    "his",
+    "her",
+    "she",
+    "they",
+    "him",
+    "had",
+    "them",
+    "there",
+    "how",
+    "when",
+    "why",
+    "who",
+    "our",
+    "you",
+    "can",
+    "will",
+    "all",
+    "just",
+    "here",
+}
 
 
 class CoverageError(ValueError):
@@ -66,18 +100,23 @@ def prepare(folder, config, scenes, log):
             if c["work"] == name and c["status"] == "open" and c["id"] not in existing
         ]
         priority = {key for p in report["plan"] for key in p["choices"]}
-        candidates.sort(key=lambda c: c["id"] not in priority)
+        candidates.sort(key=lambda c: (c["kind"] != "footage", c["id"] not in priority))
+        clips = sum(m.get("kind") == "footage" and matches(item, p, m) for p, m in catalog)
         for c in candidates:
-            if count >= max(6, 2 * wanted[name]) and c["id"] not in priority:
+            if count >= max(6, 2 * wanted[name]) and c["id"] not in priority and c["kind"] != "footage":
                 break
+            if c["kind"] == "footage":
+                if clips >= min(3, wanted[name]):
+                    continue
+                clips += 1
             try:
                 path = scout.acquire(config, c, assets.LIBRARY)
-                meta = read(path.with_suffix(".jpg.json"))
+                meta = read(path.with_suffix(path.suffix + ".json"))
                 if not cleared(meta):
                     continue
                 catalog.append((path, meta))
                 count += 1
-            except (ValueError, requests.RequestException, OSError) as e:
+            except (ValueError, requests.RequestException, OSError, RuntimeError) as e:
                 log(f"Skipped {c['id']}: {e}")
     return report, catalog
 
@@ -98,42 +137,46 @@ def build_index(report, catalog, config, log):
     rows = []
     for path, meta, works in relevant:
         video = path.suffix.lower() in assets.VIDEOS
-        vectors = regions = None
         detailed = bool(detailed_works.intersection(works))
-        if model:
-            try:
+        try:
+            windows = [{"offset": 0, "limit": None}]
+            has_audio = False
+            if video:
+                info = probe(path)
+                stream = next(t for t in info["streams"] if t["codec_type"] == "video")
+                duration = float(stream.get("duration") or info["format"]["duration"])
+                has_audio = any(t["codec_type"] == "audio" for t in info["streams"])
+                windows = list(moments.windows(path, duration, config["fps"], meta))
+            vectors = model.index(path, video, detailed=detailed) if model else None
+        except (OSError, RuntimeError, ValueError, StopIteration, KeyError) as exc:
+            log(f"Could not index {path.name}: {exc}")
+            continue
+        for window in windows:
+            regions = vector = None
+            if model:
+                start = window["offset"]
+                a = math.ceil(start * moments.RATE)
+                b = math.ceil((start + window["limit"] / config["fps"]) * moments.RATE) if video else 1
+                subset = vectors[a:b]
+                if not len(subset):
+                    continue
+                if video:
+                    window["sample_times"] = [(a + j) / moments.RATE - start for j in range(len(subset))]
                 if detailed:
-                    regions = model.index(path, video, detailed=True)
-                    vectors = np.stack(
-                        [
-                            vision.normalized(regions[i : i + 5, 0].mean(axis=0))
-                            for i in range(0, len(regions), 5)
-                        ]
-                    )
-                else:
-                    vectors = model.index(path, video)
-            except (OSError, RuntimeError, ValueError) as exc:
-                log(f"Could not index {path.name}: {exc}")
-                continue
-        duration = 0
-        if video:
-            info = probe(path)
-            stream = next(t for t in info["streams"] if t["codec_type"] == "video")
-            duration = float(stream.get("duration") or info["format"]["duration"])
-        for i in range(math.ceil(duration / 5) if video else 1):
-            remaining = duration - 5 * i
-            if video and remaining < 0.5:
-                continue
+                    regions = subset
+                    subset = regions[:, 0]
+                vector = vision.normalized(subset.mean(axis=0))
             rows.append(
                 {
+                    **window,
                     "asset": path.relative_to(ROOT).as_posix(),
                     "credit": meta,
                     "works": works,
+                    "has_audio": has_audio,
+                    "cue_terms": scout.words(window.get("cue", "")) - CUE_STOP,
                     "tags": scout.words(" ".join(meta["tags"]) + " " + path.stem),
-                    "offset": i * 5,
-                    "regions": regions[i * 5 : i * 5 + 5] if regions is not None else None,
-                    "vector": vectors[min(i, len(vectors) - 1)] if vectors is not None else None,
-                    "limit": math.floor(min(remaining, 5) * config["fps"]) if video else None,
+                    "regions": regions,
+                    "vector": vector,
                 }
             )
     characters.identify(model, rows, report, config)
@@ -144,6 +187,8 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
     model, rows = build_index(report, catalog, config, log)
     matrix = np.stack([row["vector"] for row in rows]) if model and rows else None
     previous = None
+    used_ranges = {}
+    clip_log = []
     abundance = Counter(w for row in rows if row["limit"] is None for w in row["works"])
     needed = Counter(p["work"] for p in report["plan"])
     uses = Counter()
@@ -167,7 +212,13 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
                 set(sample).intersection(plan.get("characters", []))
                 for sample in row.get("evidence", {}).get(name, [])
             )
-            if not has_character and semantic is not None and similarity < config.get("clip_min", 0.17):
+            cue_words = tags & row["cue_terms"]
+            if (
+                not has_character
+                and len(cue_words) < 2
+                and semantic is not None
+                and similarity < config.get("clip_min", 0.17)
+            ):
                 continue
             points = similarity * 100 + min(6, len(tags & row["tags"])) * 2.5
             for group in item.get("distinctions", []):
@@ -175,8 +226,15 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
                     points += 15
             if row["credit"].get("candidate") in plan["choices"]:
                 points += 2
-            if row["limit"] and tags & {"trailer", "clip", "footage"}:
-                points += 8
+            if row["limit"]:
+                sound = clip_audio.mode(config, line, row["credit"], row["has_audio"])
+                points += 2 + min(row["limit"] / fps, 4) * 0.6
+                if sound != "mute":
+                    points += 6
+                if tags & MOTION_WORDS:
+                    points += 8
+                if len(cue_words) >= 2:
+                    points += min(24, len(cue_words) * 6)
             ranked.append((points, row))
         left = scene.get("frames", round(fps * 60 * len(line.split()) / config["wpm"]))
         shots = []
@@ -186,9 +244,20 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
             choices = []
             for points, row in ranked:
                 key = (row["asset"], row["offset"])
-                if row["asset"] == previous or uses[key] >= (1 if row["limit"] is not None else 2):
+                if uses[key] >= (1 if row["limit"] is not None else 2):
                     continue
-                if row["limit"] == 0:
+                if row["limit"] is not None:
+                    first = row["offset"]
+                    last = first + min(left, row["limit"]) / fps
+                    if moments.overlaps(used_ranges.get(row["asset"], []), first, last):
+                        continue
+                    if (
+                        previous
+                        and previous[0] == row["asset"]
+                        and (previous[1] == row["cut"] or abs(previous[2] - first) < 0.1)
+                    ):
+                        continue
+                elif previous and previous[0] == row["asset"]:
                     continue
                 choices.append((points - 10 * uses[key], row))
             if not choices:
@@ -213,10 +282,11 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
             # Avoid a flash of another shot just to fill the last few frames.
             if not targets and 0 < left - length < fps and length >= 2 * fps:
                 length -= fps - (left - length)
-            previous = row["asset"]
-            uses[previous, row["offset"]] += 1
+            end = row["offset"] + length / fps
+            previous = (row["asset"], row.get("cut"), end)
+            uses[row["asset"], row["offset"]] += 1
             shot = {
-                "asset": previous,
+                "asset": row["asset"],
                 "credit": row["credit"],
                 "frames": length,
                 "offset": row["offset"],
@@ -225,6 +295,26 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
                 "transition": scene["transition"] if not shots else "cut",
                 "motion": scene["motion"],
             }
+            if row["limit"]:
+                used_ranges.setdefault(row["asset"], []).append((row["offset"], end))
+                shot.update(
+                    cut=row["cut"],
+                    cut_end=row["cut_end"],
+                    clip_audio=clip_audio.mode(config, line, row["credit"], row["has_audio"]),
+                )
+                clip_log.append(
+                    {
+                        "scene": i + 1,
+                        "text": line,
+                        "asset": row["asset"],
+                        "source_start": row["offset"],
+                        "source_end": round(end, 4),
+                        "sound": shot["clip_audio"],
+                        "source_cut": row["cut"],
+                        "subtitle_match": sorted(tags & row["cue_terms"]),
+                        "start": round(scene.get("start", 0) + sum(s["frames"] for s in shots) / fps, 4),
+                    }
+                )
             if targets:
                 frame = characters.evidence(
                     row, name, [n for n in targets if n not in covered] or targets, length, fps
@@ -262,6 +352,7 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
             )
         if shots:
             scene.update(shots=shots, asset=shots[0]["asset"], credit=shots[0]["credit"])
+    save(folder / "clips.json", {"estimated": estimate, "clips": clip_log})
     save(folder / "characters.json", {"estimated": estimate, "fps": fps, "scenes": matches_log})
     if matches_log:
         incomplete = sum(bool(m["unmatched"]) for m in matches_log)

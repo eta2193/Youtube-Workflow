@@ -4,16 +4,18 @@ import hashlib
 import html
 import io
 import re
+import tempfile
 import time
 import tomllib
 from html.parser import HTMLParser
+from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 import requests
 from PIL import Image, ImageOps
 
 from . import characters
-from .common import ROOT, read, save
+from .common import ROOT, command, read, save
 
 CACHE = ROOT / ".cache" / "scout"
 KINDS = ("series", "comic", "film", "subject")
@@ -317,6 +319,56 @@ def commons_pages(config, item, limit):
         cursor = {k: more[k] for k in ("gsroffset", "continue") if k in more}
 
 
+def footage(config, item):
+    """A bounded search for small public-domain and CC0 videos. Never import their sound."""
+    topic = item.get("video_category", item["name"].lower())
+    params = {
+        "action": "query",
+        "format": "json",
+        "formatversion": 2,
+        "generator": "categorymembers",
+        "gcmtitle": "Category:Videos of " + topic,
+        "gcmtype": "file",
+        "gcmlimit": 24,
+        "prop": "imageinfo",
+        "iiprop": "url|extmetadata|size|mime",
+        "iiextmetadatafilter": "LicenseShortName|LicenseUrl|Artist|Restrictions",
+    }
+    url = "https://commons.wikimedia.org/w/api.php"
+    pages = request(config, url, **params).get("query", {}).get("pages", [])
+    if not pages:
+        time.sleep(1)
+        params = {k: v for k, v in params.items() if not k.startswith("gcm")}
+        params.update(
+            generator="search", gsrsearch=item["name"] + " filetype:video", gsrnamespace=6, gsrlimit=12
+        )
+        pages = request(config, url, **params).get("query", {}).get("pages", [])
+    for page in pages:
+        if not page.get("imageinfo"):
+            continue
+        info = page["imageinfo"][0]
+        label = page["title"][5:]
+        tags = {k: clean(v.get("value")) for k, v in info.get("extmetadata", {}).items()}
+        license = tags.get("LicenseShortName")
+        if (
+            license not in ("Public domain", "CC0")
+            or tags.get("Restrictions")
+            or info.get("mime") != "video/webm"
+            or not 1 <= info.get("duration", 0) <= 180
+            or not 0 < info["size"] <= 64000000
+            or info["width"] < 640
+            or info["width"] * info["height"] > 9000000
+            or not safe(info["url"], {"upload.wikimedia.org"})
+            or not safe(info["descriptionurl"], {"commons.wikimedia.org"})
+            or conflicts(item, "", label)
+            or words(label) & {"song", "music", "concert", "soundtrack"}
+        ):
+            continue
+        yield candidate(
+            item, info["descriptionurl"], info["url"], label, "footage", license, tags.get("Artist", "")
+        ) | {"width": info["width"], "height": info["height"], "duration": info["duration"]}
+
+
 def commons(config, item, pages=1):
     for page in commons_pages(config, item, pages):
         if not page.get("imageinfo"):
@@ -373,7 +425,8 @@ def discover(folder, config, scenes, log=print):
     fingerprint = hashlib.sha256(
         repr(
             (
-                "scout-v5",
+                "scout-v6",
+                config.get("stock_video", False),
                 config["topic"],
                 config["visual"],
                 config["model"],
@@ -414,6 +467,11 @@ def discover(folder, config, scenes, log=print):
             if any(c["image"] for c in found):
                 break
         if provider == commons:
+            if config.get("stock_video"):
+                try:
+                    found.extend(footage(config, item))
+                except (requests.RequestException, KeyError, TypeError, ValueError, IndexError) as e:
+                    warnings.append(f"Footage search {item['name']}: {str(e)[:140]}")
             narration = words(" ".join(s["text"] for s in scenes))
             details = [w for group in item.get("distinctions", []) for w in group if w in narration]
             for detail in details[:5]:
@@ -525,8 +583,15 @@ def acquire(config, c, library, basis=""):
         raise PermissionError("Record the license or permission covering this image")
     dest = library / "scout"
     dest.mkdir(exist_ok=True, parents=True)
-    path = dest / (c["id"] + ".jpg")
-    sidecar = path.with_suffix(".jpg.json")
+    video = c["kind"] == "footage"
+    if video and (
+        c["status"] != "open"
+        or c["license"] not in {"Public domain", "CC0"}
+        or not safe(c["image"], {"upload.wikimedia.org"})
+    ):
+        raise ValueError("Unsupported video source")
+    path = dest / (c["id"] + (".webm" if video else ".jpg"))
+    sidecar = path.with_suffix(path.suffix + ".json")
     if path.exists() and sidecar.exists():
         return path
     with requests.get(
@@ -537,19 +602,49 @@ def acquire(config, c, library, basis=""):
         allow_redirects=False,
     ) as r:
         r.raise_for_status()
-        if r.status_code != 200 or not r.headers.get("Content-Type", "").startswith("image/"):
-            raise ValueError("Expected a direct image response")
-        data = io.BytesIO()
-        for block in r.iter_content(65536):
-            data.write(block)
-            if data.tell() > 20_000_000:
-                raise ValueError("Image exceeds download limit")
-    with Image.open(data, formats=["PNG", "JPEG", "WEBP"]) as im:
-        if im.width * im.height > 40000000:
-            raise ValueError("Image dimensions exceed limit")
-        im = ImageOps.exif_transpose(im).convert("RGB")
-        im.thumbnail((3840, 3840))
-        im.save(path, quality=94)
+        if r.status_code != 200 or not r.headers.get("Content-Type", "").startswith(
+            "video/webm" if video else "image/"
+        ):
+            raise ValueError("Unexpected media response")
+        with tempfile.TemporaryDirectory(dir=dest) as tmp:
+            source = Path(tmp) / "raw.webm"
+            with source.open("wb") if video else io.BytesIO() as data:
+                for block in r.iter_content(65536):
+                    data.write(block)
+                    if data.tell() > (64_000_000 if video else 20_000_000):
+                        raise ValueError("Media exceeds download limit")
+                if not video:
+                    with Image.open(data, formats=["PNG", "JPEG", "WEBP"]) as im:
+                        if im.width * im.height > 40000000:
+                            raise ValueError("Image dimensions exceed limit")
+                        im = ImageOps.exif_transpose(im).convert("RGB")
+                        im.thumbnail((3840, 3840))
+                        im.save(path, quality=94)
+            if video:
+                cleaned = Path(tmp) / "silent.webm"
+                command(
+                    "ffmpeg",
+                    "-v",
+                    "error",
+                    "-nostdin",
+                    "-protocol_whitelist",
+                    "file",
+                    "-f",
+                    "matroska",
+                    "-i",
+                    str(source),
+                    "-map",
+                    "0:v:0",
+                    "-c:v",
+                    "copy",
+                    "-an",
+                    "-map_metadata",
+                    "-1",
+                    "-t",
+                    "180",
+                    str(cleaned),
+                )
+                cleaned.replace(path)
     save(
         sidecar,
         {

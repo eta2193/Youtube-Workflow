@@ -5,6 +5,18 @@
 <p>{{data.topic}}</p>
 <p>{{data.candidates|length}} external records · {{data.works|length}} subjects. Public listings and five-second cuts do not grant permission. Check the actual shot, attribution and rights before use. Episode summaries describe the story and can differ from the frame.</p>
 {% for warning in data.warnings %}<p class="error">{{warning}}</p>{% endfor %}
+{% if clips and clips.clips %}
+<h2>Selected video excerpts</h2>
+<p>{{"Estimated" if clips.estimated else "Timed to narration"}} · <a href="/jobs/{{name}}/clips.json">Save clip list</a></p>
+{% for clip in clips.clips %}
+<details class="step">
+<summary>Scene {{clip.scene}} · {{clip.source_start}}–{{clip.source_end}}s · {{clip.sound}}</summary>
+<p>{{clip.text}}</p><p>{{clip.asset}}</p>
+{% if clip.subtitle_match %}<p>Shared subtitle words · {{clip.subtitle_match|join(", ")}}</p>{% endif %}
+{% if complete and not clips.estimated %}<a href="/jobs/{{name}}/final.mp4#t={{clip.start}}">Play this moment</a>{% endif %}
+</details>
+{% endfor %}
+{% endif %}
 {% if audit and audit.scenes %}
 <h2>Character matches</h2>
 <p>{{"Estimated before narration" if audit.estimated else "Timed to narration"}} · <a href="/jobs/{{name}}/characters.json">Save the shot list</a></p>
@@ -42,7 +54,7 @@
 <div class="step" id="c{{c.id}}">
 {% if c.id in choices %}<strong>Scene suggestion · </strong>{% endif %}
 <a href="{{c.source}}" target="_blank" rel="noreferrer">Source</a> ·
-<a href="{{c.image}}" target="_blank" rel="noreferrer">View image</a> · {{c.label}}
+<a href="{{c.image}}" target="_blank" rel="noreferrer">View {{'footage' if c.kind=='footage' else 'image'}}</a> · {{c.label}}
 {% if c.id in imported %}<strong> · In library</strong>
 {% elif c.status=='open' %} · {{c.license}} · eligible for automatic import
 {% else %}<label><input type="checkbox" name="item" value="{{c.id}}"> Select for rights review</label>

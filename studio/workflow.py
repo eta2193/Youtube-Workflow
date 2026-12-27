@@ -30,6 +30,8 @@ def validate(c):
         raise ValueError("Invalid video dimensions or frame rate")
     if c.get("encoder", "auto") not in ("auto", encoding.CPU, *encoding.GPU):
         raise ValueError("Unknown FFmpeg encoder")
+    if c.get("clip_audio", "mute") not in ("auto", "mute"):
+        raise ValueError("Unknown clip audio setting")
     if c["voice"] not in VOICES or c["writer"] not in ("ollama", "extract"):
         raise ValueError("Invalid writer or voice")
     if c["visual"] not in (*broll.MODES, "Editorial", "Print", "Diffusion"):

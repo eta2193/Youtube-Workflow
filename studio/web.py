@@ -1,4 +1,5 @@
 import io
+import re
 import secrets
 import threading
 import webbrowser
@@ -25,6 +26,7 @@ FILES = {
     "subtitles.srt",
     "metadata.json",
     "quality.json",
+    "render-stats.json",
     "script.json",
     "assets.json",
     "scout.json",
@@ -203,6 +205,18 @@ def resume(name):
         abort(400)
     submit(lookup(name), retry=stage, approve=request.form.get("approve") == "yes")
     return redirect(url_for("detail", name=name))
+
+
+@app.get("/jobs/<name>/subtitles.vtt")
+def web_captions(name):
+    path = lookup(name) / "subtitles.srt"
+    if not path.is_file():
+        abort(404)
+    text = path.read_text(encoding="utf-8")
+    # Only change the millisecond separator on generated time ranges.
+    cue = r"^(\d{2}:\d{2}:\d{2}),(\d{3}) --> (\d{2}:\d{2}:\d{2}),(\d{3})$"
+    body = re.sub(cue, r"\1.\2 --> \3.\4", text, flags=re.MULTILINE)
+    return app.response_class("WEBVTT\n\n" + body, mimetype="text/vtt")
 
 
 @app.get("/jobs/<name>/<filename>")

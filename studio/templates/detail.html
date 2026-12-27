@@ -2,12 +2,14 @@
 {% block content %}
 <a href="/">← All productions</a>
 <h1>{{config.topic}}</h1>
-<p>{{config.minutes}} min · {{config.resolution}} · {{config.voice}} · {{name}}</p>
+<p>{{config.minutes}} min · {{config.resolution}} · {{config.fps}} fps · {{config.voice}} · {{name}}</p>
 <div class="layout">
 <section class="panel">
 {% if state.status == 'complete' and not busy %}
-<video controls preload="metadata" src="/jobs/{{name}}/final.mp4"></video>
-<p><a download href="/jobs/{{name}}/final.mp4">Save MP4</a> · <a href="/jobs/{{name}}/subtitles.srt">Subtitles</a> · <a href="/jobs/{{name}}/metadata.json">Metadata</a> · <a href="/jobs/{{name}}/quality.json">Checks</a></p>
+<video controls preload="metadata" src="/jobs/{{name}}/final.mp4">
+<track default kind="captions" srclang="en" label="English" src="/jobs/{{name}}/subtitles.vtt">
+</video>
+<p><a download href="/jobs/{{name}}/final.mp4">Save MP4</a> · <a href="/jobs/{{name}}/subtitles.srt">Subtitles</a> · <a href="/jobs/{{name}}/metadata.json">Metadata</a> · <a href="/jobs/{{name}}/quality.json">Checks</a>{% if (folder / "render-stats.json").is_file() %} · <a href="/jobs/{{name}}/render-stats.json">Render stats</a>{% endif %}</p>
 <div class="grid">{% for i in [1,2] %}<a download href="/jobs/{{name}}/thumbnail-{{i}}.jpg"><img src="/jobs/{{name}}/thumbnail-{{i}}.jpg" alt="Thumbnail {{i}}"></a>{% endfor %}</div>
 {% else %}
 <h2>{{"Queued" if busy and state.status != "running" else state.status|capitalize}}</h2>

@@ -1,6 +1,7 @@
 # Defaults for new jobs. All paths are relative to this repository.
 minutes = 60
-resolution = "1280x720"
+resolution = "3840x2160"
+encoder = "auto"
 fps = 60
 style = "Accessible documentary"
 voice = "atlas"

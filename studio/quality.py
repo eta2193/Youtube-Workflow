@@ -2,6 +2,7 @@ import hashlib
 import re
 import subprocess
 from collections import Counter
+from fractions import Fraction
 
 from .assets import VIDEOS
 from .common import ROOT, save
@@ -83,15 +84,8 @@ def check(folder, config, scenes, log):
     path = folder / "final.mp4"
     if (folder / "subtitles.srt").read_text(encoding="utf-8") != captions(scenes):
         raise ValueError("Missing or stale subtitles")
-    info = probe(path)
-    tracks = {s["codec_type"]: s for s in info["streams"]}
-    target = config["minutes"] * 60
-    for name in ("audio", "video", "subtitle"):
-        if name not in tracks or abs(float(tracks[name]["duration"]) - target) > 0.15:
-            raise ValueError(f"Missing {name} or duration mismatch")
+    info, tracks = verify_tracks(path, config)
     video = tracks["video"]
-    if f"{video['width']}x{video['height']}" != config["resolution"]:
-        raise ValueError("Wrong resolution")
     if int(video["nb_frames"]) != sum(s["frames"] for s in scenes):
         raise ValueError("Missing video frames")
     log("Decoding final video and checking for black frames and silence")
@@ -101,12 +95,16 @@ def check(folder, config, scenes, log):
             "-nostdin",
             "-xerror",
             "-nostats",
+            "-progress",
+            "pipe:1",
             "-threads",
-            "3",
+            "4",
             "-i",
             str(path),
             "-vf",
-            "blackdetect=d=0.65:pix_th=0.05",
+            "scale=320:-2:flags=fast_bilinear,blackdetect=d=0.65:pix_th=0.05",
+            "-fps_mode",
+            "passthrough",
             "-af",
             "silencedetect=n=-50dB:d=3",
             "-f",
@@ -120,6 +118,9 @@ def check(folder, config, scenes, log):
     )
     if result.returncode:
         raise ValueError("Decode error: " + result.stderr[-1000:])
+    decoded = re.findall(r"^frame=\s*(\d+)$", result.stdout, re.MULTILINE)
+    if not decoded or int(decoded[-1]) != int(video["nb_frames"]):
+        raise ValueError("Decoded frame count mismatch")
     faults = [s for s in result.stderr.splitlines() if "black_start:" in s or "silence_start:" in s]
     if faults:
         raise ValueError("Possible broken transition or silent audio: " + str(faults[:5]))
@@ -127,9 +128,29 @@ def check(folder, config, scenes, log):
         "seconds": float(info["format"]["duration"]),
         "scenes": len(scenes),
         "resolution": config["resolution"],
+        "fps": config["fps"],
         "frames": int(video["nb_frames"]),
         "streams": list(tracks),
         "sha256": digest(path),
     }
     save(folder / "quality.json", report)
     return report
+
+
+def verify_tracks(path, config):
+    """Verify the final MP4 against the requested output, independently of the storyboard."""
+    info = probe(path)
+    tracks = {s["codec_type"]: s for s in info["streams"]}
+    target = config["minutes"] * 60
+    for name in ("audio", "video", "subtitle"):
+        if name not in tracks or abs(float(tracks[name]["duration"]) - target) > 0.15:
+            raise ValueError(f"Missing {name} or duration mismatch")
+    video = tracks["video"]
+    if f"{video['width']}x{video['height']}" != config["resolution"]:
+        raise ValueError("Wrong resolution")
+    fps = config["fps"]
+    if Fraction(video["avg_frame_rate"]) != fps or int(video["nb_frames"]) != round(target * fps):
+        raise ValueError("Incorrect frame rate or frame count")
+    if abs(float(video["duration"]) - target) > 0.5 / fps:
+        raise ValueError("Video duration exceeds half a frame of drift")
+    return info, tracks

@@ -13,7 +13,7 @@
 {% for source in sources %}<option>{{source}}</option>{% endfor %}</select></label>
 <label>Script<select name="writer"><option value="ollama">Write with Ollama</option><option value="extract" {% if config.writer=="extract" %}selected{% endif %}>Read source in order</option></select></label>
 {% for field,label,options in [('voice','Narrator',voices),('visual','Visual style',['Sourced','Library','Editorial','Print','Diffusion']),('resolution','Resolution',sizes),('automation','Automation',['Automatic','Review script'])] %}
-<label>{{label}}<select name="{{field}}">{% for value in options %}<option value="{{value}}"{% if value==config[field] %} selected{% endif %}>{{"Atlas" if value=="atlas" else value}}</option>{% endfor %}</select></label>
+<label>{{label}}{% if field=='resolution' %} · {{config.fps}} fps{% endif %}<select name="{{field}}">{% for value in options %}<option value="{{value}}"{% if value==config[field] %} selected{% endif %}>{{"Atlas" if value=="atlas" else value}}</option>{% endfor %}</select></label>
 {% endfor %}
 <small class="wide">Sourced searches online for existing media and checks your cleared library. Library keeps the search local. Editorial, Print and Diffusion allow generated visuals.</small>
 <button type="submit">Create video →</button>

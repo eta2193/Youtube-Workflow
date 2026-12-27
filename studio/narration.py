@@ -1,4 +1,5 @@
 import hashlib
+import time
 import wave
 
 import numpy as np
@@ -48,6 +49,7 @@ def narrate(folder, config, scenes, log):
             if tts is None:
                 log(f"Loading narrator {config['voice']}")
                 tts = speaker(config["voice"])
+            started = time.monotonic()
             result = tts.generate(scene["text"])
             audio = np.asarray(result.samples, dtype=np.float32)
             if (
@@ -65,6 +67,10 @@ def narrate(folder, config, scenes, log):
                 out.writeframes(bytes(2 * int(rate * 0.19)))
             tmp.replace(path)
             frames = inspect_audio(path, rate)
+            if config["voice"] == "atlas":
+                log(
+                    f"Atlas generated {frames / rate:.1f}s of speech in {time.monotonic() - started:.1f}s"
+                )
         scene.update(audio=str(path.relative_to(folder)), samples=frames)
         total += frames
         if config["voice"] == "atlas" or i % 10 == 0:

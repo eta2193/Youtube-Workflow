@@ -8,6 +8,7 @@ from filelock import FileLock
 from . import (
     assets,
     broll,
+    encoding,
     metadata,
     narration,
     quality,
@@ -27,6 +28,8 @@ def validate(c):
         raise ValueError("Enter a topic and duration of 1–90 minutes.")
     if not 1 <= c["fps"] <= 60 or c["resolution"] not in RESOLUTIONS:
         raise ValueError("Invalid video dimensions or frame rate")
+    if c.get("encoder", "auto") not in ("auto", encoding.CPU, *encoding.GPU):
+        raise ValueError("Unknown FFmpeg encoder")
     if c["voice"] not in VOICES or c["writer"] not in ("ollama", "extract"):
         raise ValueError("Invalid writer or voice")
     if c["visual"] not in (*broll.MODES, "Editorial", "Print", "Diffusion"):

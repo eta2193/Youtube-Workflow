@@ -1,10 +1,13 @@
 import hashlib
 import json
+import shutil
 import textwrap
+import time
 import wave
 
+from . import encoding
 from .assets import VIDEOS
-from .common import ROOT, command
+from .common import ROOT, command, save
 from .narration import inspect_audio
 from .voices import SAMPLE_RATES
 
@@ -40,7 +43,7 @@ def frames(path):
     return int(probe(path)["streams"][0]["nb_frames"])
 
 
-def segment(folder, config, scene):
+def segment(folder, config, scene, encoder=encoding.CPU):
     path = ROOT / scene["asset"]
     w, h = map(int, config["resolution"].split("x"))
     fps, count = config["fps"], scene["frames"]
@@ -56,7 +59,8 @@ def segment(folder, config, scene):
         scene["transition"],
         scene.get("offset"),
         scene.get("credit", {}).get("kind"),
-        "fit-v2",
+        "fit-v3",
+        encoding.options(encoder, fps),
     )
     name = hashlib.sha256(str(key).encode()).hexdigest() + ".mp4"
     dest = folder / name
@@ -93,7 +97,8 @@ def segment(folder, config, scene):
             f"x='(iw-iw/zoom)*0.55':y='(ih-ih/zoom)/2':d={count}:s={w}x{h}:fps={fps}"
         )
         if scene.get("credit", {}).get("kind") == "comic":
-            filters = filters.replace("1+0.075*", "1+0*")
+            # Cache the fitted panel once instead of scaling it for every output frame.
+            filters = f"{fit},format=yuv420p,loop=loop=-1:size=1:start=0,settb=1/{fps},setpts=N"
     if scene["transition"] == "fade":
         filters += f",fade=t=in:s=0:n={max(1, min(count // 3, round(fps * 0.35)))}"
     tmp = dest.with_suffix(".partial.mp4")
@@ -103,23 +108,18 @@ def segment(folder, config, scene):
         "error",
         "-y",
         "-filter_threads",
-        "1",
+        "2",
         *inputs,
         "-an",
         "-vf",
         filters,
         "-frames:v",
         str(count),
-        "-c:v",
-        "libx264",
-        "-threads",
-        "3",
-        "-preset",
-        "veryfast",
-        "-crf",
-        "19",
-        "-pix_fmt",
-        "yuv420p",
+        "-r",
+        str(fps),
+        *encoding.options(encoder, fps),
+        "-movie_timescale",
+        str(fps * 1000),
         "-video_track_timescale",
         str(fps * 1000),
         str(tmp),
@@ -130,22 +130,97 @@ def segment(folder, config, scene):
     return name
 
 
+def timeline(entries, fps):
+    """FFmpeg concat durations use microseconds. Round boundaries, not individual clips."""
+    lines = []
+    elapsed = start = 0
+    for name, count in entries:
+        elapsed += count
+        end = round(elapsed * 1_000_000 / fps)
+        lines.extend([f"file '{name}'", f"duration {(end - start) / 1_000_000:.6f}"])
+        start = end
+    return "\n".join(lines) + "\n"
+
+
+def render_track(parts, config, shots, encoder, log):
+    entries = []
+    fps = config["fps"]
+    total = sum(shot["frames"] for shot in shots)
+    done = size = 0
+    start = last = time.monotonic()
+    log(f"Rendering {len(shots)} shots at {config['resolution']} / {fps} fps with {encoder}")
+    for i, shot in enumerate(shots, 1):
+        name = segment(parts, config, shot, encoder)
+        entries.append((name, shot["frames"]))
+        size += (parts / name).stat().st_size
+        done += shot["frames"]
+        now = time.monotonic()
+        if i == 1 or i == len(shots) or now - last >= 30:
+            last = now
+            speed = done / max(now - start, 0.001)
+            log(
+                f"Video {i}/{len(shots)} shots · {done / total:.0%} · {speed:.1f} frames/s including cache · "
+                f"about {(total - done) / speed / 60:.1f} min of encoding left"
+            )
+    manifest = parts / "concat.txt"
+    manifest.write_text(timeline(entries, fps), encoding="ascii")
+    return manifest, size
+
+
 def render(folder, config, scenes, log):
     parts = folder / "parts"
     parts.mkdir(exist_ok=True)
-    entries = []
-    for i, scene in enumerate(scenes):
-        if i % 10 == 0:
-            log(f"Rendering {i + 1}/{len(scenes)}")
-        for shot in scene.get("shots", [scene]):
-            entries.append(f"file '{segment(parts, config, shot)}'")
-    manifest = parts / "concat.txt"
-    manifest.write_text("\n".join(entries) + "\n", encoding="ascii")
-    captions_path = folder / "subtitles.srt"
-    captions_path.write_text(captions(scenes), encoding="utf-8")
+    shots = [shot for scene in scenes for shot in scene.get("shots", [scene])]
+    fps = config["fps"]
+    duration = config["minutes"] * 60
+    if sum(shot["frames"] for shot in shots) != round(fps * duration):
+        raise ValueError("Shot duration does not match the requested frame count")
+    started = time.monotonic()
+    encoder = encoding.select(config, log)
+    try:
+        manifest, size = render_track(parts, config, shots, encoder, log)
+    except RuntimeError as exc:
+        if (
+            encoder == encoding.CPU
+            or config.get("encoder", "auto") != "auto"
+            or "No space left" in str(exc)
+        ):
+            raise
+        # Never concatenate segments with different H.264 encoding parameters.
+        log(f"{encoder} failed ({exc}). Rebuilding the video track with {encoding.CPU}.")
+        encoder = encoding.CPU
+        manifest, size = render_track(parts, config, shots, encoder, log)
+    encoded = time.monotonic()
+    assemble(folder, config, scenes, manifest, size, log)
+    stats = {
+        "encoder": encoder,
+        "resolution": config["resolution"],
+        "fps": fps,
+        "shots": len(shots),
+        "frames": round(fps * duration),
+        "track_seconds": round(encoded - started, 3),
+        "assembly_seconds": round(time.monotonic() - encoded, 3),
+        "track_bytes": size,
+        "output_bytes": (folder / "final.mp4").stat().st_size,
+    }
+    save(folder / "render-stats.json", stats)
+    return stats
+
+
+def assemble(folder, config, scenes, manifest, size, log):
+    """Join encoded shots without re-encoding video or buffering an entire show."""
+    fps = config["fps"]
     duration = config["minutes"] * 60
     rate = SAMPLE_RATES[config["voice"]]
-    tempo = sum(s["samples"] for s in scenes) / rate / duration
+    samples = sum(s["samples"] for s in scenes)
+    required = size + samples * 2 + duration * 16_000 + 64 * 1024**2
+    if shutil.disk_usage(folder).free < required:
+        raise OSError(
+            f"Need {required / 2**30:.2f} GiB free to assemble the MP4. Free space and resume to reuse encoded shots."
+        )
+    captions_path = folder / "subtitles.srt"
+    captions_path.write_text(captions(scenes), encoding="utf-8")
+    tempo = samples / rate / duration
     wav = folder / "speech.wav"
     with wave.open(str(wav), "wb") as out:
         out.setparams((1, 2, rate, 0, "NONE", ""))
@@ -180,6 +255,8 @@ def render(folder, config, scenes, log):
         "2:s:0",
         "-c:v",
         "copy",
+        "-movie_timescale",
+        str(fps * 1000),
         "-c:s",
         "mov_text",
         "-metadata:s:s:0",

@@ -292,22 +292,35 @@ def wikipedia(config, item):
             )
 
 
-def commons(config, item):
-    data = request(
-        config,
-        "https://commons.wikimedia.org/w/api.php",
-        action="query",
-        format="json",
-        formatversion=2,
-        generator="search",
-        gsrsearch=item["name"] + " filetype:bitmap",
-        gsrnamespace=6,
-        gsrlimit=36,
-        prop="imageinfo",
-        iiprop="url|extmetadata|size|mime",
-        iiextmetadatafilter="LicenseShortName|LicenseUrl|Artist|Restrictions",
-    )
-    for page in data.get("query", {}).get("pages", []):
+def commons_pages(config, item, limit):
+    params = {
+        "action": "query",
+        "format": "json",
+        "formatversion": 2,
+        "generator": "search",
+        "gsrsearch": item["name"] + " filetype:bitmap",
+        "gsrnamespace": 6,
+        "gsrlimit": 36,
+        "prop": "imageinfo",
+        "iiprop": "url|extmetadata|size|mime",
+        "iiextmetadatafilter": "LicenseShortName|LicenseUrl|Artist|Restrictions",
+    }
+    cursor = {}
+    for index in range(limit):
+        if index:
+            time.sleep(1)
+        data = request(config, "https://commons.wikimedia.org/w/api.php", **params, **cursor)
+        yield from data.get("query", {}).get("pages", [])
+        more = data.get("continue", {})
+        if "gsroffset" not in more or more["gsroffset"] == cursor.get("gsroffset"):
+            break
+        cursor = {k: more[k] for k in ("gsroffset", "continue") if k in more}
+
+
+def commons(config, item, pages=1):
+    for page in commons_pages(config, item, pages):
+        if not page.get("imageinfo"):
+            continue
         info = page["imageinfo"][0]
         meta = {key: clean(v.get("value")) for key, v in info["extmetadata"].items()}
         label = page["title"][5:]
@@ -338,7 +351,10 @@ def commons(config, item):
             basis = license + " " + url
         else:
             continue
-        yield candidate(item, info["descriptionurl"], info["url"], label, "photo", basis, author)
+        yield candidate(item, info["descriptionurl"], info["url"], label, "photo", basis, author) | {
+            "width": info["width"],
+            "height": info["height"],
+        }
 
 
 def conflicts(item, line, label):
@@ -357,7 +373,7 @@ def discover(folder, config, scenes, log=print):
     fingerprint = hashlib.sha256(
         repr(
             (
-                "scout-v4",
+                "scout-v5",
                 config["topic"],
                 config["visual"],
                 config["model"],
@@ -387,7 +403,10 @@ def discover(folder, config, scenes, log=print):
         found = []
         for source in [provider, wikipedia] if provider in (gallery, episodes) else [provider]:
             try:
-                for c in source(config, item):
+                # Scale broad Commons searches to the storyboard while keeping previews small.
+                pages = min(12, max(1, (len(scenes) + 17) // 18))
+                results = commons(config, item, pages) if source == commons else source(config, item)
+                for c in results:
                     if c["kind"] == "trailer" or safe(c["image"]):
                         found.append(c)
             except (requests.RequestException, KeyError, ValueError, TypeError, IndexError) as e:
@@ -411,7 +430,13 @@ def discover(folder, config, scenes, log=print):
         if not found:
             warnings.append(f"No matching assets found for {item['name']}.")
         query = words(config["topic"])
-        found.sort(key=lambda c: len(query & words(c["label"])), reverse=True)
+        found.sort(
+            key=lambda c: (
+                len(query & words(c["label"])),
+                min(c.get("width", 0) / 3840, c.get("height", 0) / 2160, 1),
+            ),
+            reverse=True,
+        )
         for c in found:
             c["id"] = hashlib.sha256((c["work"] + (c["image"] or c["source"])).encode()).hexdigest()[:16]
         candidates.extend(found)

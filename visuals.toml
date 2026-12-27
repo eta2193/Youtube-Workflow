@@ -5,23 +5,27 @@ triggers = ["Sheldon"]
 exclude = ["Sidney", "Silver"]
 [[profile.work]]
 name = "Young Sheldon"
+ensemble = "young"
 kind = "series"
 cues = "child childhood young school texas mother mary missy meemaw father family kid church growing boy"
 [[profile.work]]
 name = "The Big Bang Theory"
+ensemble = "adult"
 kind = "series"
 cues = "adult apartment leonard penny roommates caltech amy pasadena university roommate physicists howard bbt"
 
 [[profile]]
-triggers = ["Doom Battleworld", "Doom Sue Storm", "Doom Secret Wars", "Battleworld Sue"]
+triggers = ["Doom Reed", "Doom Richards", "Doom Mr Fantastic", "Doom Battleworld", "Doom Sue Storm", "Doom Secret Wars", "Battleworld Sue"]
 [[profile.work]]
 name = "Secret Wars (2015 comic book)"
 kind = "comic"
+ensemble = "marvel"
 cues = "sue storm richards wife god emperor battleworld comic panel marriage family secret wars"
-pages = ["Invisible Woman", "Doctor Doom", "Battleworld"]
+pages = ["Invisible Woman", "Doctor Doom", "Mister Fantastic", "Battleworld"]
 [[profile.work]]
 name = "Avengers: Doomsday"
 kind = "film"
+ensemble = "marvel"
 cues = "trailer doomsday movie cinema film screen live action downey mcu footage avengers"
 
 [[profile]]
@@ -29,6 +33,7 @@ triggers = ["Avengers Doomsday"]
 [[profile.work]]
 name = "Avengers: Doomsday"
 kind = "film"
+ensemble = "marvel"
 cues = "avengers trailer doomsday movie cinema film screen live action downey mcu footage"
 
 [[profile]]
@@ -41,3 +46,20 @@ cues = "lunar phases crescent moon sunlight earthshine"
 # Terms in one row describe incompatible depictions of a subject.
 exclude_labels = ["drawing", "caricature", "mosaic", "tales", "illustration", "painting", "flag", "logo", "stamp", "symbol", "statue", "cartoon", "eclipse poster"]
 distinctions = [["crescent", "full", "half", "gibbous", "new"]]
+
+# Names are narration aliases. Visual descriptions guide local CLIP ranking.
+[cast.marvel]
+"Doctor Doom" = { aliases = ["Doom", "Dr. Doom", "Victor von Doom", "Victor", "God Emperor Doom"], visual = "Doctor Doom wearing a silver metal mask and green hooded cloak" }
+"Reed Richards" = { aliases = ["Reed", "Mr. Fantastic", "Mr Fantastic", "Mister Fantastic"], visual = "Mister Fantastic Reed Richards, white temples and blue Fantastic Four suit" }
+"Sue Storm" = { aliases = ["Sue", "Susan Storm", "Susan Richards", "Invisible Woman"], visual = "Invisible Woman Sue Storm in blue Fantastic Four uniform" }
+
+[cast.young]
+"Sheldon Cooper" = { aliases = ["Sheldon", "Young Sheldon"], visual = "young Sheldon Cooper as a child in a bow tie" }
+"Mary Cooper" = { aliases = ["Mary"], visual = "Mary Cooper in Young Sheldon" }
+"Missy Cooper" = { aliases = ["Missy"], visual = "Missy Cooper in Young Sheldon" }
+
+[cast.adult]
+"Sheldon Cooper" = { aliases = ["Sheldon", "adult Sheldon"], visual = "adult Sheldon Cooper wearing a superhero t-shirt in The Big Bang Theory" }
+"Leonard Hofstadter" = { aliases = ["Leonard"], visual = "Leonard Hofstadter with glasses on The Big Bang Theory" }
+"Penny" = { aliases = [], visual = "Penny in The Big Bang Theory" }
+"Amy Farrah Fowler" = { aliases = ["Amy"], visual = "Amy Farrah Fowler in The Big Bang Theory" }

@@ -51,14 +51,28 @@ class Clip:
         x = x.transpose(0, 3, 1, 2).astype("float32")
         return normalized(self.vision.run(None, {"pixel_values": x})[0])
 
-    def index(self, path, video):
+    def regions(self, pixels):
+        # Keep left and right disjoint so a cut between two portraits cannot look like a pair.
+        crops = []
+        for image in pixels:
+            full = Image.fromarray(image)
+            crops.extend(
+                [full.resize((224, 224)), full.crop((0, 0, 224, 224)), full.crop((224, 0, 448, 224))]
+            )
+        return self.embed(np.stack(crops)).reshape(len(pixels), 3, -1)
+
+    def index(self, path, video, detailed=False):
         stat = path.stat()
-        key = hashlib.sha256(f"{REVISION}/{path}/{stat.st_size}/{stat.st_mtime_ns}".encode()).hexdigest()
+        key = hashlib.sha256(
+            f"{REVISION}/{detailed}/{path}/{stat.st_size}/{stat.st_mtime_ns}".encode()
+        ).hexdigest()
         cache = ROOT / ".cache" / "vision" / (key + ".npy")
         if cache.exists():
             return np.load(cache, allow_pickle=False)
         if video:
-            # Five-second windows, at most one feature vector per window, no soundtrack.
+            # Character scenes need samples across each five-second window.
+            width = 448 if detailed else 224
+            rate = "1" if detailed else "1/5"
             cmd = [
                 "ffmpeg",
                 "-nostdin",
@@ -68,7 +82,7 @@ class Clip:
                 str(path),
                 "-an",
                 "-vf",
-                "fps=1/5:round=up,scale=224:224:force_original_aspect_ratio=increase,crop=224:224",
+                f"fps={rate}:round=up,scale={width}:224",
                 "-pix_fmt",
                 "rgb24",
                 "-f",
@@ -78,10 +92,9 @@ class Clip:
             rows = []
             with subprocess.Popen(cmd, stdout=subprocess.PIPE) as proc:
                 try:
-                    while data := proc.stdout.read(224 * 224 * 3 * 8):
-                        rows.append(
-                            self.embed(np.frombuffer(data, dtype=np.uint8).reshape(-1, 224, 224, 3))
-                        )
+                    while data := proc.stdout.read(224 * width * 3 * 4):
+                        pixels = np.frombuffer(data, dtype=np.uint8).reshape(-1, 224, width, 3)
+                        rows.append(self.regions(pixels) if detailed else self.embed(pixels))
                 finally:
                     if proc.poll() is None and not proc.stdout.closed:
                         proc.stdout.close()
@@ -90,12 +103,12 @@ class Clip:
             vectors = np.concatenate(rows)
         else:
             with Image.open(path) as image:
-                pixels = ImageOps.fit(
-                    ImageOps.exif_transpose(image).convert("RGB"),
-                    (224, 224),
-                    method=Image.Resampling.BICUBIC,
-                )
-                vectors = self.embed(np.asarray(pixels)[None])
+                frame = ImageOps.exif_transpose(image).convert("RGB")
+                if detailed:
+                    vectors = self.regions(np.asarray(frame.resize((448, 224)))[None])
+                else:
+                    pixels = ImageOps.fit(frame, (224, 224), method=Image.Resampling.BICUBIC)
+                    vectors = self.embed(np.asarray(pixels)[None])
         cache.parent.mkdir(parents=True, exist_ok=True)
         np.save(cache, vectors, allow_pickle=False)
         return vectors

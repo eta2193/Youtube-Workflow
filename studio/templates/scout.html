@@ -15,6 +15,18 @@ article p{margin:6px 0}strong{font-size:12px;text-transform:uppercase;letter-spa
 <h1>{{data.topic}}</h1>
 <p>{{data.candidates|length}} records across {{data.works|length}} subjects. Open the linked images to verify their contents. A listing or a short duration alone grants no reuse rights. Record permissions in the studio before importing restricted images.</p>
 {% for warning in data.warnings %}<p>{{warning}}</p>{% endfor %}
+{% if data.plan %}
+<h2>Shot plan</h2>
+<p>Each line shows the intended edit. The source links are leads based on descriptions. A shared shot still needs visual confirmation.</p>
+{% for plan in data.plan %}
+<article data-work="{{plan.work}}">
+<strong>{{plan.scene}} · {{plan.work}} · {{plan.intent}}</strong>
+<p>{{plan.text}}</p>
+{% if plan.characters %}<p>{{plan.characters|join(" → " if plan.intent=="sequence" else " + ")}}</p>{% endif %}
+{% for id in plan.choices %}<div><a href="{{by_id[id].source}}" rel="noreferrer">{{by_id[id].label|truncate(90)}}</a></div>{% endfor %}
+</article>
+{% endfor %}
+{% endif %}
 <nav><input type="search" id="filter" placeholder="Filter by character, episode, title or medium" aria-label="Filter matches"></nav>
 {% for item in data.works %}
 {% set group=data.candidates|selectattr('work','equalto',item.name)|list %}

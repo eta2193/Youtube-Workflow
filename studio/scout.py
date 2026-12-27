@@ -12,6 +12,7 @@ from urllib.parse import quote, urlsplit
 import requests
 from PIL import Image, ImageOps
 
+from . import characters
 from .common import ROOT, read, save
 
 CACHE = ROOT / ".cache" / "scout"
@@ -73,6 +74,7 @@ def character_sources(config):
             if titles:
                 return [
                     work(t, "series", t)
+                    | {"cast": {name: {"aliases": [], "visual": name + " in " + t}}}
                     | {"via": "https://en.wikipedia.org/wiki/" + quote(subject.replace(" ", "_"))}
                     for t in titles[:2]
                 ]
@@ -83,11 +85,15 @@ def resolve(config, scenes, warnings):
     """Known aliases work offline. Ollama expands other titles using chapter evidence."""
     title = config["topic"]
     terms = words(title)
-    for profile in tomllib.loads((ROOT / "visuals.toml").read_text(encoding="utf8"))["profile"]:
+    profiles = tomllib.loads((ROOT / "visuals.toml").read_text(encoding="utf8"))
+    for profile in profiles["profile"]:
         if any(words(term) & terms for term in profile.get("exclude", [])):
             continue
         if any(words(t) and words(t) <= terms for t in profile["triggers"]):
-            return profile["work"]
+            return [
+                item | {"cast": profiles.get("cast", {}).get(item.get("ensemble"), {})}
+                for item in profile["work"]
+            ]
     if config.get("writer") == "ollama":
         from .script import ask
 
@@ -102,8 +108,21 @@ def resolve(config, scenes, warnings):
                         "name": {"type": "string"},
                         "kind": {"enum": list(KINDS), "type": "string"},
                         "cues": {"type": "string"},
+                        "cast": {
+                            "type": "array",
+                            "maxItems": 10,
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {"type": "string"},
+                                    "aliases": {"type": "array", "items": {"type": "string"}},
+                                    "visual": {"type": "string"},
+                                },
+                                "required": ["name", "aliases", "visual"],
+                            },
+                        },
                     },
-                    "required": ["name", "kind", "cues"],
+                    "required": ["name", "kind", "cues", "cast"],
                 },
             }
         }
@@ -115,6 +134,8 @@ def resolve(config, scenes, warnings):
 Title {title!r}. Excerpts {sample!r}. Resolve aliases, exact series names including relevant prequels,
 films, comic runs (Wikipedia title with year), or concrete real subjects. Use one entry per work,
 not per character. Distinguish adaptations. Cues are distinctive scene words for each work.
+For each fictional work supply the characters named in the title or excerpts with aliases (including common short names)
+and a short visual description of the character in that adaptation. Use an empty cast for real subjects.
 For non-fiction choose specific photographic search subjects. Do not invent titles, URLs or rights.""",
                 schema,
                 planning=True,
@@ -123,7 +144,14 @@ For non-fiction choose specific photographic search subjects. Do not invent titl
             for item in result["works"][:5]:
                 name = item["name"].strip()[:90]
                 if words(name) and item["kind"] in KINDS:
-                    known[name.casefold()] = work(name, item["kind"], item["cues"][:250])
+                    people = {
+                        c["name"]: {"aliases": c["aliases"], "visual": c["visual"] or c["name"]}
+                        for c in item.get("cast", [])[:10]
+                        if c["name"].strip()
+                    }
+                    known[name.casefold()] = work(name, item["kind"], item["cues"][:250]) | {
+                        "cast": people
+                    }
             if known:
                 return list(known.values())
         except (RuntimeError, TypeError, AttributeError, KeyError, ValueError) as exc:
@@ -329,7 +357,7 @@ def discover(folder, config, scenes, log=print):
     fingerprint = hashlib.sha256(
         repr(
             (
-                "scout-v2",
+                "scout-v4",
                 config["topic"],
                 config["visual"],
                 config["model"],
@@ -404,8 +432,14 @@ def discover(folder, config, scenes, log=print):
         top = max(scores)
         options = [item["name"] for item, v in zip(works, scores) if v == top]
         name = options[i % len(options)]
+        if not top and all(w.get("cast") for w in works):
+            # Keep a discussion in the same adaptation until the dialogue switches context.
+            previous = plan[-1]["work"] if plan else None
+            name = previous if previous in options else options[0]
         keys = words(s["text"] + " " + s["title"])
         chosen = next(w for w in works if w["name"] == name)
+        cast = chosen.get("cast", {})
+        intent = characters.intent(cast, s["text"])
         ranked = sorted(
             (
                 c
@@ -413,8 +447,10 @@ def discover(folder, config, scenes, log=print):
                 if c["work"] == name and c["image"] and not conflicts(chosen, s["text"], c["label"])
             ),
             key=lambda c: (
-                len(keys & words(c["label"])) * 3
+                7 * len(set(intent["characters"]) & set(characters.mentions(cast, c["label"])))
+                + len(keys & words(c["label"])) * 3
                 + len(words(c["label"]) & words(config["topic"]))
+                - 8 * bool(keys & {"trailer", "footage", "scene"} and "poster" in words(c["label"]))
                 - 2 * (c["id"] in used)
             ),
             reverse=True,
@@ -422,7 +458,16 @@ def discover(folder, config, scenes, log=print):
         ids = [c["id"] for c in ranked[:3]]
         if ids:
             used.add(ids[0])
-        plan.append({"scene": i + 1, "work": name, "explicit": top > 0, "choices": ids})
+        plan.append(
+            {
+                **intent,
+                "text": s["text"],
+                "scene": i + 1,
+                "work": name,
+                "explicit": top > 0,
+                "choices": ids,
+            }
+        )
     data = {
         "topic": config["topic"],
         "created": time.time(),
@@ -437,7 +482,8 @@ def discover(folder, config, scenes, log=print):
 
     env = Environment(loader=FileSystemLoader(ROOT / "studio" / "templates"), autoescape=True)
     (folder / "sources.html").write_text(
-        env.get_template("scout.html").render(data=data), encoding="utf8"
+        env.get_template("scout.html").render(data=data, by_id={c["id"]: c for c in candidates}),
+        encoding="utf8",
     )
     for warning in warnings:
         log(warning)

@@ -4,12 +4,13 @@ import threading
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 
+import requests
 from flask import Flask, abort, redirect, render_template, request, send_file, url_for
 from waitress import serve
 
 from . import assets, scout
 from .assets import artwork
-from .common import JOBS, RESOLUTIONS, ROOT, defaults, hardware, read
+from .common import JOBS, RESOLUTIONS, ROOT, defaults, hardware, read, save
 from .voices import VOICES
 from .workflow import STAGES, create, job, run
 
@@ -29,6 +30,7 @@ FILES = {
     "scout.json",
     "sources.html",
     "coverage.json",
+    "characters.json",
     "research.json",
     "thumbnail-1.jpg",
     "thumbnail-2.jpg",
@@ -165,7 +167,17 @@ def source_review(name):
         config = read(folder / "config.json")
         try:
             for key in set(selected):
-                scout.acquire(config, index[key], assets.LIBRARY, basis)
+                candidate = index[key]
+                path = scout.acquire(config, candidate, assets.LIBRARY, basis)
+                labels = request.form.getlist("cast-" + key)
+                if labels:
+                    allowed = next(
+                        w.get("cast", {}) for w in data["works"] if w["name"] == candidate["work"]
+                    )
+                    if not set(labels) <= set(allowed):
+                        abort(400, "Unknown character")
+                    sidecar = path.with_suffix(".jpg.json")
+                    save(sidecar, read(sidecar) | {"characters": labels})
         except (OSError, ValueError) as exc:
             abort(400, f"Import failed: {exc}")
         return redirect(url_for("source_review", name=name))
@@ -179,6 +191,8 @@ def source_review(name):
         index=index,
         imported=imported,
         choices=choices,
+        audit=read(folder / "characters.json") if (folder / "characters.json").exists() else None,
+        complete=read(folder / "state.json")["status"] == "complete",
     )
 
 
@@ -201,8 +215,23 @@ def output(name, filename):
     return send_file(folder / filename, as_attachment=filename.endswith((".srt", ".html")))
 
 
+@app.get("/health")
+def health():
+    return "Fieldnotes"
+
+
 def start():
     address = "http://127.0.0.1:8765"
+    # A second launch should reopen the local studio instead of starting another queue.
+    try:
+        with requests.Session() as session:
+            session.trust_env = False
+            response = session.get(address + "/health", timeout=1, allow_redirects=False)
+            if response.status_code == 200 and response.text == "Fieldnotes":
+                webbrowser.open(address)
+                return
+    except requests.RequestException:
+        pass
     print("Studio running at", address)
     threading.Timer(1, webbrowser.open, args=[address]).start()
     serve(app, host="127.0.0.1", port=8765)

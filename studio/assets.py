@@ -154,6 +154,10 @@ def inventory():
         if not sidecar.exists():
             continue
         meta = read(sidecar)
+        if sidecar.name == "collection.json":
+            # A work-level cast list is not evidence about individual frames.
+            meta.pop("characters",None)
+            meta.pop("character_windows",None)
         if not isinstance(meta.get("tags"), list) or not all(
             meta.get(k) for k in ("source", "license", "tags")
         ):

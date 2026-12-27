@@ -6,7 +6,7 @@ from collections import Counter
 import numpy as np
 import requests
 
-from . import assets, scout, vision
+from . import assets, characters, scout, vision
 from .common import ROOT, read, save
 from .render import probe
 
@@ -94,13 +94,24 @@ def build_index(report, catalog, config, log):
             model = vision.Clip(offline=config["visual"] == "Library")
         except (OSError, RuntimeError, ValueError, ImportError, requests.RequestException) as e:
             log(f"CLIP unavailable, using metadata: {e}")
+    detailed_works = {p["work"] for p in report["plan"] if p.get("characters")}
     rows = []
     for path, meta, works in relevant:
         video = path.suffix.lower() in assets.VIDEOS
-        vectors = None
+        vectors = regions = None
+        detailed = bool(detailed_works.intersection(works))
         if model:
             try:
-                vectors = model.index(path, video)
+                if detailed:
+                    regions = model.index(path, video, detailed=True)
+                    vectors = np.stack(
+                        [
+                            vision.normalized(regions[i : i + 5, 0].mean(axis=0))
+                            for i in range(0, len(regions), 5)
+                        ]
+                    )
+                else:
+                    vectors = model.index(path, video)
             except (OSError, RuntimeError, ValueError) as exc:
                 log(f"Could not index {path.name}: {exc}")
                 continue
@@ -120,10 +131,12 @@ def build_index(report, catalog, config, log):
                     "works": works,
                     "tags": scout.words(" ".join(meta["tags"]) + " " + path.stem),
                     "offset": i * 5,
+                    "regions": regions[i * 5 : i * 5 + 5] if regions is not None else None,
                     "vector": vectors[min(i, len(vectors) - 1)] if vectors is not None else None,
                     "limit": math.floor(min(remaining, 5) * config["fps"]) if video else None,
                 }
             )
+    characters.identify(model, rows, report, config)
     return model, rows
 
 
@@ -135,6 +148,7 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
     needed = Counter(p["work"] for p in report["plan"])
     uses = Counter()
     gaps = []
+    matches_log = []
     fps = config["fps"]
     for i, (scene, plan) in enumerate(zip(scenes, report["plan"], strict=True)):
         name = plan["work"]
@@ -149,7 +163,11 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
             if scout.conflicts(item, line, " ".join(row["credit"]["tags"])):
                 continue
             similarity = float(semantic[j]) if semantic is not None else 0
-            if semantic is not None and similarity < config.get("clip_min", 0.17):
+            has_character = any(
+                set(sample).intersection(plan.get("characters", []))
+                for sample in row.get("evidence", {}).get(name, [])
+            )
+            if not has_character and semantic is not None and similarity < config.get("clip_min", 0.17):
                 continue
             points = similarity * 100 + min(6, len(tags & row["tags"])) * 2.5
             for group in item.get("distinctions", []):
@@ -162,6 +180,8 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
             ranked.append((points, row))
         left = scene.get("frames", round(fps * 60 * len(line.split()) / config["wpm"]))
         shots = []
+        covered = set()
+        targets = plan.get("characters", [])
         while left > 0:
             choices = []
             for points, row in ranked:
@@ -181,17 +201,17 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
                     }
                 )
                 break
-            score, row = max(choices, key=lambda v: v[0])
-            length = min(left, row["limit"]) if row["limit"] else left
+            score, row, length, _ = characters.choose(choices, plan, left, fps, covered)
             if (
-                not row["limit"]
+                not targets
+                and not row["limit"]
                 and left > 7 * fps
                 and abundance[name] >= needed[name] * 2
                 and len(choices) > 1
             ):
                 length = min(7 * fps, (left + 1) // 2)
             # Avoid a flash of another shot just to fill the last few frames.
-            if 0 < left - length < fps and length >= 2 * fps:
+            if not targets and 0 < left - length < fps and length >= 2 * fps:
                 length -= fps - (left - length)
             previous = row["asset"]
             uses[previous, row["offset"]] += 1
@@ -205,10 +225,47 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
                 "transition": scene["transition"] if not shots else "cut",
                 "motion": scene["motion"],
             }
+            if targets:
+                frame = characters.evidence(
+                    row, name, [n for n in targets if n not in covered] or targets, length, fps
+                )
+                shot["evidence"] = frame
+                covered.update(frame)
             shots.append(shot)
             left -= length
+        if targets:
+            together = any(set(targets) <= set(shot["evidence"]) for shot in shots)
+            missing = [n for n in targets if n not in covered]
+            mode = (
+                "related"
+                if missing
+                else "single"
+                if len(targets) == 1
+                else "together"
+                if together
+                else "separate"
+            )
+            matches_log.append(
+                {
+                    "scene": i + 1,
+                    "start": scene.get("start"),
+                    "work": name,
+                    "text": line,
+                    "requested": targets,
+                    "intent": plan["intent"],
+                    "result": mode,
+                    "unmatched": missing,
+                    "shots": [
+                        {k: s[k] for k in ("asset", "offset", "frames", "evidence")} for s in shots
+                    ],
+                }
+            )
         if shots:
             scene.update(shots=shots, asset=shots[0]["asset"], credit=shots[0]["credit"])
+    save(folder / "characters.json", {"estimated": estimate, "fps": fps, "scenes": matches_log})
+    if matches_log:
+        incomplete = sum(bool(m["unmatched"]) for m in matches_log)
+        log(f"Character matching: {len(matches_log)} scenes, {incomplete} with incomplete evidence")
     save(
         folder / "coverage.json",
         {"estimated": estimate, "gaps": gaps, "windows": len(rows), "scenes": len(scenes)},

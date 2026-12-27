@@ -5,6 +5,23 @@
 <p>{{data.topic}}</p>
 <p>{{data.candidates|length}} external records · {{data.works|length}} subjects. Public listings and five-second cuts do not grant permission. Check the actual shot, attribution and rights before use. Episode summaries describe the story and can differ from the frame.</p>
 {% for warning in data.warnings %}<p class="error">{{warning}}</p>{% endfor %}
+{% if audit and audit.scenes %}
+<h2>Character matches</h2>
+<p>{{"Estimated before narration" if audit.estimated else "Timed to narration"}} · <a href="/jobs/{{name}}/characters.json">Save the shot list</a></p>
+<p>Visual and reference matches are estimates. Annotated shots use your labels. Related shots lack evidence for at least one name.</p>
+{% for entry in audit.scenes %}
+<details class="step">
+<summary>Scene {{entry.scene}} · {{entry.requested|join(" + ")}} · {{entry.result}}</summary>
+<p>{{entry.text}}</p>
+{% if entry.unmatched %}<p class="error">Unmatched · {{entry.unmatched|join(", ")}}</p>{% endif %}
+{% for shot in entry.shots %}
+<p>{{shot.asset}} · {{shot.offset}}s in source · {{(shot.frames/audit.fps)|round(2)}}s on screen<br>
+{% for who,method in shot.evidence.items() %}{{who}} ({{method}}) {% else %}Context only{% endfor %}</p>
+{% endfor %}
+{% if complete and entry.start is not none %}<a href="/jobs/{{name}}/final.mp4#t={{entry.start}}">Play this scene</a>{% endif %}
+</details>
+{% endfor %}
+{% endif %}
 {% if data.plan %}
 <details><summary>Scene suggestions</summary>
 {% for scene in data.plan %}
@@ -28,7 +45,11 @@
 <a href="{{c.image}}" target="_blank" rel="noreferrer">View image</a> · {{c.label}}
 {% if c.id in imported %}<strong> · In library</strong>
 {% elif c.status=='open' %} · {{c.license}} · eligible for automatic import
-{% else %}<label><input type="checkbox" name="item" value="{{c.id}}"> Select for rights review</label>{% endif %}
+{% else %}<label><input type="checkbox" name="item" value="{{c.id}}"> Select for rights review</label>
+{% if item.cast %}<details><summary>Label visible characters (optional)</summary>
+{% for who in item.cast %}<label><input type="checkbox" name="cast-{{c.id}}" value="{{who}}">{{who}}</label>{% endfor %}
+<small>A single label on a solo image makes it a visual reference for this work.</small></details>{% endif %}
+{% endif %}
 </div>{% endfor %}
 {% endfor %}
 {% if data.candidates %}

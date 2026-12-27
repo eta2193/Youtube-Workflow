@@ -7,6 +7,7 @@ voice = "atlas"
 visual = "Sourced"
 vision = true
 clip_min = 0.17
+character_min = 0.25
 automation = "Automatic"
 writer = "ollama"
 model = "auto"

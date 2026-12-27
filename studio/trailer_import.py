@@ -104,6 +104,13 @@ def ingest(meta, stream=None, url=None, srt=None):
     if meta.get("notes"):
         credit["notes"] = meta["notes"].strip()[:500]
     credit["tags"] = [credit["work"], credit["edition"]]
+    if meta.get("window"):
+        start, end = meta["window"]
+        if not (0 <= start < end <= 900 and 1 <= end - start <= 3):
+            raise ValueError("Mark a trailer excerpt of one to three seconds.")
+        credit["window"] = [start, end]
+        if credit.get("notes"):
+            credit["tags"].append(credit["notes"])
     dialogue = meta.get("dialogue_only") is True
     if dialogue:
         if srt is None or not cleared({"license": meta.get("audio_license", "")}):
@@ -115,7 +122,11 @@ def ingest(meta, stream=None, url=None, srt=None):
             "dialogue_only": True,
             "license": meta["audio_license"].strip(),
         }
-    dest = assets.LIBRARY / "trailers"
+    return store_video(credit, stream, url, srt, dialogue, "trailers")
+
+
+def store_video(credit, stream, url, srt=None, dialogue=False, collection="references"):
+    dest = assets.LIBRARY / collection
     dest.mkdir(parents=True, exist_ok=True)
     # Staging outside the scanned library. Ignore all supplied filenames.
     with tempfile.TemporaryDirectory(dir=assets.LIBRARY.parent) as tmp:
@@ -172,10 +183,12 @@ def ingest(meta, stream=None, url=None, srt=None):
         )
         info = probe(media)
         if not 0 < float(info["format"]["duration"]) <= 900:
-            raise ValueError("Expected a trailer of at most 15 minutes.")
+            raise ValueError("Expected a video of at most 15 minutes.")
+        if credit.get("window") and credit["window"][1] > float(info["format"]["duration"]):
+            raise ValueError("Selected excerpt extends beyond the source video.")
         with FileLock(str(path) + ".lock"):
             if path.exists():
-                raise ValueError("Trailer already imported. Review its existing sidecar.")
+                raise ValueError("Video already imported. Review its existing sidecar.")
             if caption.exists():
                 caption.replace(path.with_suffix(".srt"))
             save(path.with_suffix(".mkv.json"), credit)
@@ -231,6 +244,9 @@ def review_evidence(config, log):
             text
             for start, end, text in moments.subtitles(path)
             if 0.3 <= end - start <= trailers.MAX_LINE and 2 <= len(text.split()) <= 10
+            and (not credit.get("window") or (
+                abs(credit["window"][0] - start) <= 0.001 and end <= credit["window"][1]
+            ))
         ][:8]
         if notes or cues:
             title = credit["work"] + " " + credit["edition"]

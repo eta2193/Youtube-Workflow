@@ -63,6 +63,27 @@ def windows(path, duration, fps, meta):
     cues = subtitles(path)
     edges = sorted({0, duration, *(t for t in cuts(path) if 0 < t < duration)})
     labels = meta.get("character_windows", {})
+    window = meta.get("window")
+    if window:
+        start, end = window
+        if not (0 <= start < end <= duration and end - start <= 5):
+            raise ValueError("Invalid source interval")
+        for k, (a, b) in enumerate(itertools.pairwise(edges)):
+            if a <= start < b:
+                limit = math.floor((min(b, end) - start) * fps + 1e-6)
+                if limit >= math.ceil(0.75 * fps):
+                    yield {
+                        "offset": start,
+                        "limit": limit,
+                        "cut": k,
+                        "cut_end": min(b, end),
+                        "cue": " ".join(
+                            t for x, y, t in cues if abs(x - start) <= 0.001 and y <= min(b, end)
+                        ),
+                        "anchor": 5 * int(start // 5),
+                    }
+                break
+        return
     for k, (a, b) in enumerate(itertools.pairwise(edges)):
         relevant = [c for c in cues if c[0] < b and c[1] > a]
         # Preserve explicitly annotated five-second boundaries inside uncut footage.

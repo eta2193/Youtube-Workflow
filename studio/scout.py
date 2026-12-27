@@ -425,7 +425,8 @@ def discover(folder, config, scenes, log=print):
     fingerprint = hashlib.sha256(
         repr(
             (
-                "scout-v6",
+                "scout-v8",
+                config.get("social_search", True),
                 config.get("stock_video", False),
                 config["topic"],
                 config["visual"],
@@ -551,7 +552,12 @@ def discover(folder, config, scenes, log=print):
                 "choices": ids,
             }
         )
+    from .references import add_leads
+
+    events, leads = add_leads(config, works, plan, warnings)
+    candidates.extend(leads)
     data = {
+        "moments": events,
         "topic": config["topic"],
         "created": time.time(),
         "fingerprint": fingerprint,
@@ -575,6 +581,28 @@ def discover(folder, config, scenes, log=print):
 
 def acquire(config, c, library, basis=""):
     """Only curated Commons metadata or an explicit, per-image rights record permits import."""
+    if c.get("reference"):
+        if c.get("social"):
+            raise ValueError("Inspect social media through the photo and clip form.")
+        from .references import ingest
+
+        return ingest(
+            config,
+            {
+                "source": c["source"],
+                "work": c["work"],
+                "label": c["label"],
+                "author": c["author"],
+                "moment": c["moment"],
+                "candidate": c["id"],
+                "license": basis,
+                "approved": True,
+                "kind": "photo",
+                "origin": "press",
+            },
+            url=c["image"],
+            library=library,
+        )
     if not c["image"] or not safe(c["image"]):
         raise ValueError("Unsupported image host or trailer link")
     if c["status"] == "open" and c["license"] and safe(c["source"], {"commons.wikimedia.org"}):

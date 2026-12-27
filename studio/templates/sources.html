@@ -2,10 +2,25 @@
 {% block content %}
 <a href="/jobs/{{name}}">← Back to production</a>
 <h1>Visual sources</h1>
-<p><a href="/trailers">Import an official trailer</a></p>
+<p><a href="{{url_for('references',job=name)}}">Add a social photo or clip</a> · <a href="/trailers">Import an official trailer</a></p>
 <p>{{data.topic}}</p>
 <p>{{data.candidates|length}} external records · {{data.works|length}} subjects. Public listings and five-second cuts do not grant permission. Check the actual shot, attribution and rights before use. Episode summaries describe the story and can differ from the frame.</p>
 {% for warning in data.warnings %}<p class="error">{{warning}}</p>{% endfor %}
+{% for m in data.moments %}
+<article class="step">
+<h2>{{m.label}}</h2>
+<p>{{'Required in scenes ' + (m.scenes|join(', ')) if m.scenes else 'Search leads'}} · <a href="{{url_for('references',work=m.work,job=name,moment=m.id)}}">Add exact photo or clip</a></p>
+{% if m.searches %}<p>Search {% for label,url in m.searches.items() %}<a href="{{url}}" target="_blank" rel="noreferrer">{{label}}</a> {% endfor %}</p>{% endif %}
+{% for c in data.candidates if c.moment==m.id and c.work==m.work %}
+<p><a href="{{c.source}}" target="_blank" rel="noreferrer">{{c.author or c.label}}</a> · {% if c.image %}<a href="#c{{c.id}}">Review image</a>{% else %}<a href="{{url_for('references',job=name,source=c.source,work=m.work,moment=m.id)}}">Use post</a>{% endif %}</p>
+{% endfor %}
+</article>
+{% endfor %}
+{% if coverage and coverage.trailers %}
+<h2>Trailer readiness</h2>
+<p>{{coverage.trailers.imported}} indexed · {{coverage.trailers.analysis}} critique lines · {{coverage.trailers.selected}} selected clips</p>
+{% if not coverage.trailers.analysis %}<p>For a trailer critique, import the verified shot with notes, then restart research. For a manually edited script, restart storyboard.</p>{% endif %}
+{% endif %}
 {% if clips and clips.clips %}
 <h2>Selected video excerpts</h2>
 <p>{{"Estimated" if clips.estimated else "Timed to narration"}} · <a href="/jobs/{{name}}/clips.json">Save clip list</a></p>
@@ -38,7 +53,7 @@
 {% if data.plan %}
 <details><summary>Scene suggestions</summary>
 {% for scene in data.plan %}
-<p>{{scene.scene}} · {{scene.work}}{% if not scene.explicit %} (inferred){% endif %}{% for key in scene.choices %} · <a href="#c{{key}}">{{loop.index}}</a>{% endfor %}</p>
+<p>{{scene.scene}} · {{scene.work}}<a href="{{url_for('references',job=name,scene=scene.scene)}}">Attach a photo or clip</a> {% if not scene.explicit %} (inferred){% endif %}{% for key in scene.choices %} · <a href="#c{{key}}">{{loop.index}}</a>{% endfor %}</p>
 {% endfor %}</details>
 {% endif %}
 {% if data.local %}<details><summary>{{data.local|length}} local matches</summary>{% for c in data.local %}<p>{{c.work}} · {{c.asset}}</p>{% endfor %}</details>{% endif %}
@@ -57,6 +72,7 @@
 <a href="{{c.source}}" target="_blank" rel="noreferrer">Source</a> ·
 <a href="{{c.image}}" target="_blank" rel="noreferrer">View {{'footage' if c.kind=='footage' else 'image'}}</a> · {{c.label}}
 {% if c.id in imported %}<strong> · In library</strong>
+{% elif c.social %} · <a href="{{url_for('references',job=name,work=item.name,source=c.source,download=c.image,moment=c.moment,kind=c.kind,unverified=1)}}">Review social media</a>
 {% elif c.status=='open' %} · {{c.license}} · eligible for automatic import
 {% else %}<label><input type="checkbox" name="item" value="{{c.id}}"> Select for rights review</label>
 {% if item.cast %}<details><summary>Label visible characters (optional)</summary>
@@ -69,7 +85,7 @@
 <h2>Import selected images</h2>
 <p>Record only the rights information needed for public credits. Each selected image will be reusable for future jobs. Return to the production and resume when ready.</p>
 <label>Public license or permission record<input name="basis" required maxlength="400"></label>
-<label><input type="checkbox" name="confirm" required> I have rights to download, edit and publish each selected image for this use.</label>
+<label><input type="checkbox" name="confirm" required> I checked the depicted moments and have rights to download, edit and publish each selected image for this use.</label>
 <button>Import to library</button>
 {% endif %}
 </form>

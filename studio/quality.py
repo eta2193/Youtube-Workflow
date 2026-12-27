@@ -19,6 +19,8 @@ def digest(path):
 
 def inspect_scenes(folder, config, scenes):
     reviews = trailers.audit(config, scenes)
+    if config.get("require_trailer") and not reviews:
+        raise ValueError("Missing required trailer review")
     end = 0
     spoken = set()
     audio = set()
@@ -53,6 +55,13 @@ def inspect_scenes(folder, config, scenes):
             path = ROOT / shot["asset"]
             if shot["frames"] < 1 or shot["transition"] not in ("cut", "fade"):
                 raise ValueError("Broken shot transition")
+            meta = shot.get("credit", {})
+            if not trailers.is_trailer(meta) and meta.get("moment") != scene.get("moment"):
+                raise ValueError(f"Wrong visual moment at scene {i + 1}")
+            if meta.get("window"):
+                low, high = meta["window"]
+                if shot["offset"] < low or shot["offset"] + shot["frames"] / config["fps"] > high + 1e-5:
+                    raise ValueError("Excerpt misses its reviewed interval")
             if path not in assets:
                 assets[path] = digest(path)
             key = assets[path]

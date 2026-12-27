@@ -1,6 +1,7 @@
 """Resolve and allocate cleared media independently of narration timing."""
 
 import math
+import re
 from collections import Counter
 
 import numpy as np
@@ -203,6 +204,9 @@ def pair_comparisons(scenes, matches, fps):
             (ROOT / shot["asset"]).suffix.lower() not in assets.IMAGES
             or shot["credit"].get("focus") is None
             or shot["credit"].get("kind") == "comic"
+            or shot["credit"].get("circle")
+            or shot["credit"].get("moment")
+            or shot["credit"].get("cue")
             or len(shot["evidence"]) != 1
             for shot in shots
         ):
@@ -227,6 +231,13 @@ def pair_comparisons(scenes, matches, fps):
             entry["frames"] = duration
 
 
+def matches_cue(text, cue):
+    def normal(s):
+        return " ".join(re.findall(r"\w+", s.casefold()))
+
+    return bool(normal(cue)) and f" {normal(cue)} " in f" {normal(text)} "
+
+
 def allocate(folder, config, scenes, report, catalog, log, estimate=False):
     model, rows = build_index(report, catalog, config, log)
     matrix = np.stack([row["vector"] for row in rows]) if model and rows else None
@@ -241,6 +252,7 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
     gaps = []
     matches_log = []
     fps = config["fps"]
+    hold = round(fps * config.get("still_seconds", 5))
     for i, (scene, plan) in enumerate(zip(scenes, report["plan"], strict=True)):
         name = plan["work"]
         item = next(w for w in report["works"] if w["name"] == name)
@@ -250,9 +262,21 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
         ranked = []
         reason = trailers.purpose(line)
         bound = scene.get("dialogue")
+        required = plan.get("moment")
+        if required:
+            scene["moment"] = required
         left = scene.get("frames", round(fps * 60 * len(line.split()) / config["wpm"]))
         for j, row in enumerate(rows):
             if name not in row["works"]:
+                continue
+            credit = row["credit"]
+            if credit.get("moment") != required and not (reason and trailers.is_trailer(credit)):
+                continue
+            if credit.get("cue") and not matches_cue(line, credit["cue"]):
+                continue
+            if credit.get("unverified") and not re.search(
+                r"\b(?:alleged\w*|rumou?red|unconfirmed|unverified|purported\w*|supposed\w*)\b", line, re.IGNORECASE
+            ):
                 continue
             if scout.conflicts(item, line, " ".join(row["credit"]["tags"])):
                 continue
@@ -298,6 +322,8 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
                 continue
             if (
                 not has_character
+                and not required
+                and not credit.get("cue")
                 and not exact
                 and len(cue_words) < 2
                 and semantic is not None
@@ -319,6 +345,10 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
                     points += 8
                 if len(cue_words) >= 2:
                     points += min(24, len(cue_words) * 6)
+            if credit.get("cue"):
+                points += 100
+            if credit.get("window"):
+                points += 30
             if trailer:
                 points += 25 if exact else 8
             ranked.append((points, row))
@@ -348,12 +378,16 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
                 elif previous and previous[0] == row["asset"]:
                     continue
                 choices.append((points - 10 * uses[key], row))
+            if reason and not shots:
+                choices = [pair for pair in choices if trailers.is_trailer(pair[1]["credit"])]
             if not choices:
                 gaps.append(
                     {
                         "scene": i + 1,
                         "work": name,
                         "missing_seconds": round(left / fps, 2),
+                        "moment": required,
+                        "trailer_review": reason if not shots else None,
                         "choices": plan["choices"],
                     }
                 )
@@ -363,17 +397,24 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
                 score, row = max(reviews, key=lambda pair: pair[0])
                 length = row["limit"]
             else:
-                score, row, length, _ = characters.choose(choices, plan, left, fps, covered)
+                pinned = [pair for pair in choices if pair[1]["credit"].get("cue") or required]
+                if pinned:
+                    score, row = max(pinned, key=lambda pair: pair[0])
+                    length = min(left, row["limit"] or left)
+                else:
+                    score, row, length, _ = characters.choose(choices, plan, left, fps, covered)
             if (
                 not targets
+                and not required
+                and not row["credit"].get("cue")
                 and not row["limit"]
-                and left > 7 * fps
+                and left >= 2 * hold
                 and abundance[name] >= needed[name] * 2
                 and len(choices) > 1
             ):
-                length = min(7 * fps, (left + 1) // 2)
+                length = min(max(7 * fps, hold), (left + 1) // 2)
             # Avoid a flash of another shot just to fill the last few frames.
-            if not targets and 0 < left - length < fps and length >= 2 * fps:
+            if 0 < left - length < fps and length >= 2 * fps and not reviews:
                 length -= fps - (left - length)
             end = row["offset"] + length / fps
             previous = (row["asset"], row.get("cut"), end)
@@ -388,6 +429,8 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
                 "transition": scene["transition"] if not shots else "cut",
                 "motion": scene["motion"],
             }
+            if not row["limit"] and not shots and i and i % 3 == 0 and length >= 3 * fps:
+                shot["transition"] = "fade"
             if trailers.is_trailer(row["credit"]):
                 key = row["credit"]["source"], row["credit"]["edition"]
                 if key not in credited:
@@ -462,13 +505,35 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
     if matches_log:
         incomplete = sum(bool(m["unmatched"]) for m in matches_log)
         log(f"Character matching: {len(matches_log)} scenes, {incomplete} with incomplete evidence")
+    review = {
+        "analysis": sum(bool(trailers.purpose(s["text"])) for s in scenes),
+        "imported": len({row["asset"] for row in rows if trailers.valid(row["credit"])}),
+        "selected": sum(bool(s.get("purpose")) for scene in scenes for s in scene.get("shots", [])),
+    }
     save(
         folder / "coverage.json",
-        {"estimated": estimate, "gaps": gaps, "windows": len(rows), "scenes": len(scenes)},
+        {
+            "estimated": estimate,
+            "gaps": gaps,
+            "windows": len(rows),
+            "scenes": len(scenes),
+            "trailers": review,
+        },
     )
+    if config.get("require_trailer") and not review["selected"]:
+        if not review["analysis"]:
+            raise CoverageError(
+                "No direct trailer critique. Add trailer observations and restart research, "
+                "or edit the script and restart storyboard."
+            )
+        raise CoverageError(
+            "No matching trailer excerpt. Import the trailer and check the reviewed interval."
+        )
     if gaps:
         raise CoverageError(
-            f"{len(gaps)} scenes need cleared visuals. First gap: scene {gaps[0]['scene']} · {gaps[0]['work']}. See the source report, add matching files or clear images, then resume."
+            f"{len(gaps)} scenes need cleared visuals. First gap: scene {gaps[0]['scene']} · {gaps[0]['work']} · "
+            f"{gaps[0].get('moment') or gaps[0].get('trailer_review') or 'missing media'}. "
+            "See the source report, add matching files or clear images, then resume."
         )
     return scenes
 

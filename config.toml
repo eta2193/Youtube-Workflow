@@ -8,13 +8,17 @@ voice = "supertonic-m1"
 visual = "Sourced"
 vision = true
 stock_video = true
+social_search = true
+require_trailer = false
 clip_audio = "auto"
 clip_min = 0.17
 character_min = 0.25
 automation = "Automatic"
 writer = "ollama"
 model = "auto"
-wpm = 155
+wpm = 140
+# Preferred minimum time for a photograph. Short clips and exact cues take priority.
+still_seconds = 5.0
 attempts = 2
 publishing = "private"
 # These endpoints must be local.

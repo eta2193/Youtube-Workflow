@@ -62,7 +62,7 @@ def submit(folder, task=run, **kwargs):
 
 @app.before_request
 def protect():
-    if request.endpoint == "trailers":
+    if request.endpoint in ("trailers", "references"):
         request.max_content_length = 514 * 1024**2
     if request.method == "POST" and request.form.get("token") != token:
         abort(403)
@@ -104,6 +104,8 @@ def trailers():
             {key: request.form.get(key) == "on" for key in ("music_free", "approved", "dialogue_only")}
         )
         try:
+            if request.form.get("start") or request.form.get("end"):
+                meta["window"] = [float(request.form.get(k, "")) for k in ("start", "end")]
             ingest(
                 meta,
                 stream=request.files.get("video") or None,
@@ -120,6 +122,80 @@ def trailers():
         source=request.args.get("source", ""),
         imported=[m for _, m in assets.inventory() if m.get("kind") == "trailer"],
     )
+
+
+@app.route("/media", methods=["GET", "POST"])
+def references():
+    from . import references as media
+
+    fields = request.form if request.method == "POST" else request.args
+    images, hint, error = [], "", ""
+    saved = False
+    job_name = request.args.get("job", "")
+    if job_name:
+        folder = lookup(job_name)
+        if request.method == "GET" and request.args.get("scene"):
+            report = read(folder / "scout.json")
+            entry = next(
+                (p for p in report["plan"] if str(p["scene"]) == request.args["scene"]), None
+            )
+            if entry is None:
+                abort(404)
+            fields = {
+                "work": entry["work"],
+                "moment": entry.get("moment", ""),
+                "cue": entry["text"]
+                if len(entry["text"]) <= 200
+                else entry["text"][:200].rsplit(" ", 1)[0],
+            }
+    if request.method == "POST":
+        try:
+            if fields.get("action") == "lookup":
+                images, hint = media.resolve_post(defaults(), fields.get("source", "").strip())
+                if not images:
+                    error = "No public media returned. Use a direct media link or local file."
+            else:
+                meta = {
+                    k: fields.get(k, "").strip()
+                    for k in ("work", "moment", "source", "kind", "cue", "license", "label")
+                }
+                meta["origin"] = "social"
+                for key in ("music_free", "approved", "unverified", "push"):
+                    meta[key] = fields.get(key) == "on"
+                meta["characters"] = [
+                    n.strip() for n in fields.get("characters", "").split(",") if n.strip()
+                ]
+                for key in ("focus", "circle"):
+                    if fields.get(key):
+                        meta[key] = [float(x) for x in fields[key].split(",")]
+                if fields.get("start") or fields.get("end"):
+                    meta["window"] = [float(fields.get(key, "")) for key in ("start", "end")]
+                media.ingest(
+                    defaults(),
+                    meta,
+                    request.files.get("media") or None,
+                    fields.get("download", "").strip(),
+                )
+                saved = True
+                fields = {"work": meta["work"]}
+        except requests.RequestException:
+            error = "Source unavailable. Use a direct file instead."
+        except AttributeError:
+            error = "Could not read public media data from this post."
+        except (ValueError, OSError, KeyError, RuntimeError, IndexError, TypeError) as exc:
+            error = str(exc)[:300]
+    return render_template(
+        "references.html",
+        token=token,
+        fields=fields,
+        media_urls=images,
+        hint=hint,
+        error=error,
+        video_url=media.video_url,
+        moments=media.rules().get("moment", []),
+        saved=saved,
+        job_name=job_name,
+    ), 400 if error and fields.get("action") != "lookup" else 200
 
 
 @app.get("/cover")
@@ -145,7 +221,10 @@ def make():
     if config["source"] and config["source"] not in sources():
         abort(400)
     try:
+        config["require_trailer"] = request.form.get("require_trailer") == "on"
         config["minutes"] = int(request.form["minutes"])
+        config["still_seconds"] = float(request.form.get("still_seconds", config["still_seconds"]))
+        config["wpm"] = int(request.form.get("wpm", config["wpm"]))
         if request.form.get("scout") and config["visual"] not in ("Sourced", "Library"):
             abort(400, "Select Sourced or Library for a source report")
         folder = create(config)
@@ -227,9 +306,9 @@ def source_review(name):
                     )
                     if not set(labels) <= set(allowed):
                         abort(400, "Unknown character")
-                    sidecar = path.with_suffix(".jpg.json")
+                    sidecar = path.with_suffix(path.suffix + ".json")
                     save(sidecar, read(sidecar) | {"characters": labels})
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, requests.RequestException) as exc:
             abort(400, f"Import failed: {exc}")
         return redirect(url_for("source_review", name=name))
     imported = {m.get("candidate") for _, m in assets.inventory()}
@@ -244,6 +323,7 @@ def source_review(name):
         choices=choices,
         audit=read(folder / "characters.json") if (folder / "characters.json").exists() else None,
         clips=read(folder / "clips.json") if (folder / "clips.json").exists() else None,
+        coverage=read(folder / "coverage.json") if (folder / "coverage.json").exists() else None,
         complete=read(folder / "state.json")["status"] == "complete",
     )
 

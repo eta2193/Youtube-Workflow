@@ -103,6 +103,9 @@ def write(folder, config, research, log):
         raise ValueError("Insufficient evidence for this duration. Add more source material.")
     groups = [evidence[i * len(evidence) // n : (i + 1) * len(evidence) // n][:14] for i in range(n)]
     brief = f"Topic: {config['topic']}. Style: {config['style']}. English spoken prose."
+    review = next((e for e in evidence if e["text"].startswith("Trailer observations for ")), None)
+    if config.get("require_trailer") and review and review not in groups[0]:
+        groups[0].append(review)
     plan = folder / "outline.json"
     if not plan.exists():
         hints = [[e["title"], e["text"][:130]] for group in groups for e in group[:1]]
@@ -138,10 +141,18 @@ def write(folder, config, research, log):
                 'Return {"passages":[{"text":"...","sources":[1]}]} using real numeric '
                 f"evidence IDs from the following material for every passage: {group}"
             )
+            require_review = config.get("require_trailer") and i == 0 and review
+            if require_review:
+                prompt += f" Include one direct analysis of the verified trailer observation in evidence {review['id']}. Cite it."
             for attempt in range(3):
                 try:
                     passages = ask(config, prompt, schema)["passages"]
                     validate(passages, group, target)
+                    if require_review:
+                        from . import storyboard, trailers
+                        if not any(trailers.purpose(line) for p in passages if review["id"] in p["sources"]
+                                   for line in storyboard.split(p["text"], 38)):
+                            raise ValueError("Include a cited, self-contained trailer critique.")
                     break
                 except (KeyError, TypeError, ValueError) as exc:
                     if attempt == 2:

@@ -85,11 +85,45 @@ def paired_photo(shot):
     return ROOT / other["asset"]
 
 
+def draw_circle(point, width, height, fps, count):
+    """Draw the stroke on a small transparent layer, then place it in screen coordinates."""
+    x, y, radius = point
+    if not (0 <= x <= 1 and 0 <= y <= 1 and 0.02 <= radius <= 0.45):
+        raise ValueError("Invalid circle coordinates")
+    size = max(16, round(radius * height * 1.1) * 2)
+    delay = min(round(fps * 0.45), count // 6)
+    stroke = max(1, min(round(fps * 0.7), count // 3))
+    return (
+        "[base];color=c=black:s=256x256:r=" + str(fps) + ",format=rgba,"
+        "geq=r=255:g=195:b=48:a='245*between(hypot(X-128,Y-128),111,119)"
+        f"*lte(mod(atan2(Y-128,X-128)+2.5*PI,2*PI),2*PI*(N-{delay})/{stroke})',"
+        f"scale={size}:{size},format=yuva420p[ring];[base][ring]"
+        f"overlay=x={round(x*width)-size//2}:y={round(y*height)-size//2}:shortest=1"
+    )
+
+
+def slow_move(count, w, h, fps, pull=False):
+    # Ease both ends. Work at full chroma resolution to avoid two-pixel jumps.
+    t = f"on/{max(1, count-1)}"
+    ease = f"(1-cos(PI*{t}))/2"
+    if pull:
+        ease = f"(1-{ease})"
+    return (
+        f"format=yuv444p,zoompan=z='1+0.045*{ease}':"
+        f"x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d={count}:s={w}x{h}:fps={fps}"
+    )
+
+
 def segment(folder, config, scene, encoder=encoding.CPU):
     path = ROOT / scene["asset"]
     w, h = map(int, config["resolution"].split("x"))
     fps, count = config["fps"], scene["frames"]
     other = paired_photo(scene)
+    meta = scene.get("credit", {})
+    circle = meta.get("circle")
+    push = meta.get("push")
+    if circle and (other or path.suffix.lower() not in IMAGES):
+        raise ValueError("Circle annotations need a single still")
     key = (
         scene["asset"],
         path.stat().st_mtime_ns,
@@ -112,6 +146,8 @@ def segment(folder, config, scene, encoder=encoding.CPU):
             stat = other.stat()
             right = (str(other), stat.st_mtime_ns, stat.st_size, focus(scene["beside"]))
         key = (focus(scene), right, *key)
+    if circle or push or (path.suffix.lower() in IMAGES and scene["motion"] != "hold"):
+        key += ("gentle-v1", circle, push)
     name = hashlib.sha256(str(key).encode()).hexdigest() + ".mp4"
     dest = folder / name
     if dest.exists():
@@ -130,7 +166,7 @@ def segment(folder, config, scene, encoder=encoding.CPU):
         else:
             inputs = ["-stream_loop", "-1", *inputs]
         filters = f"fps={fps},{fit}"
-    elif other or focus(scene) is not None or scene["motion"] == "hold":
+    elif other or focus(scene) is not None or scene["motion"] == "hold" or circle or push:
         if other:
             inputs.extend(["-i", str(other)])
             left = w // 4 * 2
@@ -141,7 +177,12 @@ def segment(folder, config, scene, encoder=encoding.CPU):
             )
         else:
             filters = photo_filter(scene, w, h)
-        filters += f",loop=loop=-1:size=1:start=0,settb=1/{fps},setpts=N"
+        if push and not other and not circle:
+            filters += "," + slow_move(count, w, h, fps)
+        else:
+            filters += f",loop=loop=-1:size=1:start=0,settb=1/{fps},setpts=N"
+            if circle:
+                filters += draw_circle(circle, w, h, fps, count)
     else:
         if "offset" in scene:
             # Preserve complete panels and portraits against a defocused copy of the same still.
@@ -151,13 +192,7 @@ def segment(folder, config, scene, encoder=encoding.CPU):
                 f"[fg]scale={w}:{h}:force_original_aspect_ratio=decrease,setsar=1[front];"
                 "[back][front]overlay=(W-w)/2:(H-h)/2,setsar=1"
             )
-        progress = f"on/{max(1, count - 1)}"
-        if scene["motion"] == "pull":
-            progress = f"(1-{progress})"
-        filters = (
-            f"{fit},format=yuv444p,zoompan=z='1+0.075*{progress}':"
-            f"x='(iw-iw/zoom)*0.55':y='(ih-ih/zoom)/2':d={count}:s={w}x{h}:fps={fps}"
-        )
+        filters = fit + "," + slow_move(count, w, h, fps, scene["motion"] == "pull")
         if scene.get("credit", {}).get("kind") == "comic":
             # Cache the fitted panel once instead of scaling it for every output frame.
             filters = f"{fit},format=yuv420p,loop=loop=-1:size=1:start=0,settb=1/{fps},setpts=N"

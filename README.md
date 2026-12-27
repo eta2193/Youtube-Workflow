@@ -84,7 +84,7 @@ Edit [config.toml](config.toml) for new projects. Each job snapshots these setti
 
 When creating a job the studio can reuse a smaller installed variant. Ollama manages CPU and GPU placement. These rules estimate capacity. Small models can struggle with long outlines and citation accuracy. Set `model` to a local Ollama tag with structured output support to override the choice. Reload the model with `ollama pull TAG` if it is missing. A GPU is optional for narration, graphic cards and encoding.
 
-The studio targets 155 words per minute by default. Adjust `wpm` for your material or narrator. An hour at the default calls for about 9,300 words. Ninety minutes calls for about 13,950. It measures each WAV, uses a cumulative frame clock to avoid rounding drift, and applies pitch-preserving tempo correction in the range 0.75–1.30. Automatic Ollama jobs can rewrite once using a calibrated word budget. Review jobs and verbatim scripts report a suggested adjustment when speech falls outside that range.
+The studio targets 140 words per minute by default. Adjust `wpm` for your material or narrator. An hour at the default calls for about 8,400 words. Ninety minutes calls for about 12,600. It measures each WAV, uses a cumulative frame clock to avoid rounding drift, and applies pitch-preserving tempo correction in the range 0.75–1.30. Automatic Ollama jobs can rewrite once using a calibrated word budget. Review jobs and verbatim scripts report a suggested adjustment when speech falls outside that range.
 
 ## Finding existing footage and images
 
@@ -108,6 +108,20 @@ python -m studio make "Moon" --source examples/moon.txt --writer extract --minut
 - Only Commons files identified as public domain, CC0 or CC BY 4.0 with appropriate metadata pass the remote automatic filter. Check the source pages before publishing. A five-second limit confers no rights. Other online material stays in review until authorized. Trailer listings identify official pages. Use the separate trailer importer described below. There is no automatic ripping of streams, acquisition of protected soundtracks or licensing service.
 - [CLIP](https://huggingface.co/Xenova/clip-vit-base-patch32) runs locally via ONNX Runtime. The first Sourced run with usable files downloads about 156 MB of pinned models and tokenizer data. Library mode uses cached weights only. If unavailable, the job logs the fallback to metadata. Set `vision = false` to opt out or tune `clip_min` in config.toml. CLIP compares the narration to actual frames. Its scores are relative similarities, so inspect the result before publishing. Cached embeddings live in `.cache/vision/`.
 - The editor ranks cleared assets by work, character evidence, visual similarity, narration cues and prior usage. Multiple shots can cover one narration segment. A framing effect preserves portrait images and comic pages. Credits are included in the description. Long productions may require an expanded library and editing credits to fit YouTube’s description limit.
+
+### Matching a specific event or social post
+
+Open **Scout visuals first** for the topic, then **Review matches and permissions**. Once a job has a storyboard, **Scene suggestions** includes **Attach a photo or clip**. This fills in the work and narration phrase. Shorten the phrase to the part that identifies the moment if you want to reuse it. The cue limits an asset to matching narration segments. It does not align individual words. A scene with a required moment accepts only material marked for that moment. A longer scene may need both a clip and a still.
+
+- **Sourced** checks public Reddit and Bluesky listings for up to three work names or configured event searches. Set `social_search = false` to turn off those requests. The report also offers manual searches on X, Reddit and the web for Instagram posts. **Library** skips remote discovery. Opening an external link or explicitly looking up a post makes a network request.
+- **Add a social photo or clip** accepts public X, Reddit and Instagram post URLs. It looks for public preview metadata, Reddit galleries and available media links. Some platforms expose only text, a login page or a thumbnail. If lookup fails, provide a supported direct photo URL, an authorized music-free direct video download or a local file. The studio does not use your logged-in browser, access private posts or bypass restrictions. Check each image and its original context. The studio retains public source details in the library and description without adding an on-screen social credit.
+- Still imports accept JPEG, PNG and WebP up to 20 MB and 40 megapixels. Video imports accept MP4, MOV, WebM and MKV up to 512 MiB and 15 minutes. The importer drops sound. Mark a source interval of 0.75–5 seconds for a specific cue or event. A detected cut can shorten the interval. Submit official trailer material through **Import an official trailer**, including trailer reposts.
+- Mark unconfirmed material **Unverified or leaked**. A marked file is only eligible for narration using explicit uncertainty such as “alleged” or “unverified”. Social previews and post descriptions do not feed the factual research stage. A repost, a short excerpt or a credit cannot establish authenticity or permission. Verify the origin and basis for use.
+- `[[moment]]` entries in [visuals.toml](visuals.toml) define reusable work-specific requirements using English regular expressions for the action, context and optional exclusions. Context can come from the previous narration segment. The included rules distinguish Downey’s 2024 Hall H reveal from the film unmasking. The first has a press photo and a reporter’s post as leads. The second needs its own verified visual. The patterns are editorial rules and can miss paraphrases. Extend them for recurring topics or attach specific media to another scene. A missing required shot pauses a Sourced or Library job before speech synthesis. The old manually edited project remains unchanged.
+
+### Slower cuts and photo emphasis
+
+New jobs start with a five-second preferred still duration. Increase **Preferred still duration** to reduce extra cuts. A still covering a single subject is only split for variety when the line can fit two preferred holds. Actual holds vary with the narration, comparisons, video boundaries and coverage. The studio uses occasional short fades. Ordinary moving stills ease through a 4.5% zoom. For imported photos, choose **Gently zoom** or enter a **Circle** such as `0.6,0.4,0.12` to draw attention to a detail. The coordinates refer to the final frame after cropping. The radius is a fraction of frame height. The circle draws on a stationary image. Change `focus` to control the crop. Check that the chosen detail is visible.
 
 ### Selecting video moments
 
@@ -148,6 +162,8 @@ For repeat productions, **Sourced** can import matching, pre-approved, music-fre
   }
 ]
 ```
+
+Select **Require a directly analysed trailer excerpt** to prevent a job from proceeding without one. The option works in Sourced and Library modes. Add the trailer with verified observations before research. Optional start and end times restrict the importer to a specific 1–3 second shot. Leave them blank for automatic window selection. If you add observations after scripting, restart at **research** so Ollama can use them. If you edit `script.json` yourself, restart at **storyboard**. **Trailer readiness** in the source report shows indexed files, direct critique lines and selected excerpts. A direct critique with no matching trailer pauses even when the checkbox is off.
 
 #### What earns an excerpt
 

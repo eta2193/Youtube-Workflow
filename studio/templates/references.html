@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<a href="/">← Studio</a>{% if job_name %} · <a href="/jobs/{{job_name}}/sources">Return to sources</a>{% endif %}
+<h1>Photos and clips</h1>
+<p>Look up a public post or add a file from your computer. Use <a href="/trailers">the trailer importer</a> for trailers, including reposts.</p>
+{% if saved %}<p role="status">Saved in the local library. Resume your job to match the new asset.</p>{% endif %}
+{% if error %}<p class="error">{{error}}</p>{% endif %}
+<form class="panel grid" method="post" enctype="multipart/form-data">
+<input type="hidden" name="token" value="{{token}}">
+<label>Work as shown in the source report<input name="work" value="{{fields.work}}"></label>
+<label>Specific moment<select name="moment"><option value="">Use the description or narration cue</option>
+{% for m in moments %}<option value="{{m.id}}" {% if fields.moment==m.id %}selected{% endif %}>{{m.label}}</option>{% endfor %}</select></label>
+<label class="wide">Public source permalink<input type="url" name="source" value="{{fields.source}}" placeholder="X, Reddit, Instagram or the original source"></label>
+<button class="secondary" name="action" value="lookup" formnovalidate>Look up post media</button>
+{% if hint %}<p class="wide">{{hint}}</p>{% endif %}
+{% for image in media_urls %}<p class="wide"><a target="_blank" rel="noreferrer" href="{{image}}">Inspect {{ "clip" if video_url(image) else "photo" }} {{loop.index}}</a> · <button type="button" class="secondary" data-image="{{image}}" data-type="{{ 'footage' if video_url(image) else 'photo' }}">Use this link</button></p>{% endfor %}
+<small class="wide">Public previews can be thumbnails or profile pictures. Inspect the file. When a site requires login or blocks access, supply a file you can use.</small>
+<label>Media<select name="kind"><option value="photo">Still photo</option><option value="footage" {% if fields.kind=="footage" %}selected{% endif %}>Video excerpt · muted</option></select></label>
+<label>File<input type="file" name="media" accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,.mkv,.webm"></label>
+<label class="wide">Or direct image or video URL<input name="download" id="download" type="url" value="{{fields.download}}"></label>
+<label class="wide"><input type="checkbox" name="music_free"> For a remote video I verified the direct file contains no music.</label>
+<label class="wide">What is actually visible?<input required name="label" value="{{fields.label}}" maxlength="300"></label>
+<label>Visible characters, comma separated<input name="characters" value="{{fields.characters}}"></label>
+<label>Only use for this exact narration phrase (optional)<input name="cue" value="{{fields.cue}}" maxlength="200"></label>
+<label>Clip start in seconds<input name="start" type="number" min="0" step="0.001" value="{{fields.start}}"></label>
+<label>Clip end in seconds (up to 5 seconds later)<input name="end" type="number" min="0" step="0.001" value="{{fields.end}}"></label>
+<label>Photo focus x,y,zoom<input name="focus" placeholder="0.5,0.35,1.1" value="{{fields.focus}}"></label>
+<label>Circle x,y,radius in final frame<input name="circle" placeholder="0.6,0.4,0.12" value="{{fields.circle}}"></label>
+<small class="wide">Use fractions from the left and top. Radius is a fraction of frame height. A circle holds the photo steady.</small>
+<label class="wide"><input type="checkbox" name="push"> Gently zoom into photo</label>
+<label class="wide"><input type="checkbox" name="unverified"{% if fields.unverified %} checked{% endif %}> Unverified or leaked material. Only use under explicit uncertainty in narration.</label>
+<label class="wide">Usage basis<input required name="license" maxlength="400" value="{{fields.license}}"></label>
+<label class="wide"><input type="checkbox" required name="approved"> I verified the depicted subject and my basis for using this file. It is not a trailer.</label>
+<button name="action" value="save">Add to library</button>
+</form>
+<script>
+document.querySelectorAll('[data-image]').forEach(button => button.onclick = () => {
+  document.querySelector('#download').value = button.dataset.image;
+  document.querySelector('select[name=kind]').value = button.dataset.type;
+});
+</script>
+{% endblock %}

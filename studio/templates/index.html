@@ -3,12 +3,14 @@
 <div class="layout">
 <section>
 <h1>New documentary</h1>
-<p><a href="/trailers">Import an official trailer</a></p>
+<p><a href="/media">Add a social photo or clip</a> · <a href="/trailers">Import an official trailer</a></p>
 <form method="post" action="/create" class="panel grid">
 <input type="hidden" name="token" value="{{token}}">
 <label class="wide">Topic or prompt
 <textarea name="topic" maxlength="500" required placeholder="What shapes the tides along a coastline?" rows="3"></textarea></label>
 <label>Duration in minutes<input name="minutes" type="number" min="1" max="90" value="{{config.minutes}}" required></label>
+<label>Preferred still duration (seconds)<input type="number" min="2" max="15" step="0.5" name="still_seconds" value="{{config.still_seconds}}"></label>
+<label>Target words per minute<input type="number" min="100" max="190" name="wpm" value="{{config.wpm}}"></label>
 <label>Content style<input name="style" value="{{config.style}}" maxlength="100" required></label>
 <label class="wide">Research source<select name="source"><option value="">Search English Wikipedia</option>
 {% for source in sources %}<option>{{source}}</option>{% endfor %}</select></label>
@@ -20,6 +22,7 @@
 <option value="auto" {% if config.clip_audio=="auto" %}selected{% endif %}>Auto · reviewed dialogue and cleared location sound</option>
 <option value="mute" {% if config.clip_audio!="auto" %}selected{% endif %}>Mute all clips</option></select></label>
 <small class="wide">Sourced searches online for existing media and checks your cleared library. Library keeps the search local. Editorial, Print and Diffusion allow generated visuals.</small>
+<label class="wide"><input type="checkbox" name="require_trailer"{% if config.require_trailer %} checked{% endif %}> Require a directly analysed trailer excerpt (Sourced or Library)</label>
 <button type="submit">Create video →</button>
 <button class="secondary" type="submit" name="scout" value="yes">Scout visuals first</button>
 </form>
@@ -53,6 +56,7 @@ document.querySelector('#demo').onclick = () => {
   const example = {topic:'Why the Moon changes shape', source:'examples/moon.txt', minutes:2,
     writer:'extract', visual:'Editorial', resolution:'1280x720', automation:'Automatic'};
   for (const [name, value] of Object.entries(example)) fields[name].value = value;
+  fields.require_trailer.checked = false;
   fields.topic.focus();
 };
 </script>

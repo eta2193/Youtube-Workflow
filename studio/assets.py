@@ -217,7 +217,8 @@ def assets(folder, config, scenes, log):
         query = terms(scene["text"] + " " + scene["title"] + " " + config["topic"])
         choices = []
         for path, meta in catalog:
-            if meta.get("approved") is False or is_trailer(meta):
+            if (meta.get("approved") is False or is_trailer(meta) or meta.get("moment")
+                    or meta.get("cue") or meta.get("unverified") or meta.get("window")):
                 continue
             score = len(query & terms(" ".join(meta["tags"])))
             if score and path != previous and used[path] < 2:

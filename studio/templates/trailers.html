@@ -15,6 +15,8 @@
 <label>Local video, up to 512 MiB<input name="video" type="file" accept=".mp4,.webm,.mov,.mkv"></label>
 <label>Or direct HTTPS download<input name="download" type="url"></label>
 <label class="wide"><input type="checkbox" name="music_free"> For a download, I confirm the direct file is authorized and contains no music.</label>
+<label>Optional reviewed shot start (seconds)<input name="start" type="number" step="0.001" min="0"></label>
+<label>End (1–3 seconds later)<input name="end" type="number" step="0.001" min="0"></label>
 <label>Matching subtitles (UTF-8)<input name="captions" type="file" accept=".srt"></label>
 <label>Dialogue usage basis, if applicable<input name="audio_license"></label>
 <label class="wide"><input type="checkbox" name="dialogue_only"> The entire first audio track is cleared isolated dialogue with no music or effects, and the SRT is accurate. Allow exact quoted lines.</label>

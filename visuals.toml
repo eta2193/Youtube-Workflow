@@ -29,7 +29,7 @@ ensemble = "marvel"
 cues = "trailer doomsday movie cinema film screen live action downey mcu footage avengers"
 
 [[profile]]
-triggers = ["Avengers Doomsday"]
+triggers = ["Avengers Doomsday", "Doom Stark", "Doom Iron Man", "Doom Downey", "Doom RDJ", "Doom SDCC"]
 [[profile.work]]
 name = "Avengers: Doomsday"
 kind = "film"
@@ -54,6 +54,9 @@ distinctions = [["crescent", "full", "half", "gibbous", "new"]]
 "Reed Richards" = { aliases = ["Reed", "Mr. Fantastic", "Mr Fantastic", "Mister Fantastic"], visual = "Mister Fantastic Reed Richards, white temples and blue Fantastic Four suit" }
 "Sue Storm" = { aliases = ["Sue", "Susan Storm", "Susan Richards", "Invisible Woman"], visual = "Invisible Woman Sue Storm in blue Fantastic Four uniform" }
 
+"Tony Stark" = { aliases = ["Tony", "Stark", "Iron Man"], visual = "Tony Stark in red and gold Iron Man armour with a glowing arc reactor" }
+"Thor" = { aliases = ["God of Thunder"], visual = "Thor with a red cape, long blond hair and hammer" }
+
 [cast.young]
 "Sheldon Cooper" = { aliases = ["Sheldon", "Young Sheldon"], visual = "young Sheldon Cooper as a child in a bow tie" }
 "Mary Cooper" = { aliases = ["Mary"], visual = "Mary Cooper in Young Sheldon" }
@@ -64,3 +67,44 @@ distinctions = [["crescent", "full", "half", "gibbous", "new"]]
 "Leonard Hofstadter" = { aliases = ["Leonard"], visual = "Leonard Hofstadter with glasses on The Big Bang Theory" }
 "Penny" = { aliases = [], visual = "Penny in The Big Bang Theory" }
 "Amy Farrah Fowler" = { aliases = ["Amy"], visual = "Amy Farrah Fowler in The Big Bang Theory" }
+
+# Exact moments. A lead is never treated as a licence or as confirmed footage.
+# Patterns match spoken text, including the previous line for short contextual references.
+[[moment]]
+id = "sdcc-2024-doom"
+work = "Avengers: Doomsday"
+label = "SDCC 2024 · Downey unmasking as Doom in Hall H"
+query = "Robert Downey Jr Doctor Doom mask reveal Hall H SDCC 2024"
+context = '\b(sdcc|comic[- ]?con|hall h)\b'
+action = '\b(unmask\w*|reveal\w*|(?:takes?|took|taking|removes?|removed|pulls?|lifts?)\b.{0,30}\bmask\b|mask (?:comes|came) off|steps? forward|man in green)\b'
+exclude = '\b(Thor|Battleworld|Latveria)\b'
+[[moment.lead]]
+source = "https://www.hollywoodreporter.com/movies/movie-news/robert-downey-jr-doctor-doom-avengers-1235960026/"
+image = "https://www.hollywoodreporter.com/wp-content/uploads/2024/07/JG2_0637_pYnCmsep-e1722141697676.jpeg?w=1440&h=810&crop=1"
+author = "Jesse Grant/Getty Images for Disney"
+[[moment.lead]]
+source = "https://x.com/Borys_Kit/status/1817383346063995126"
+author = "Borys Kit"
+
+[[moment]]
+id = "doom-film-unmasked"
+work = "Avengers: Doomsday"
+label = "Doomsday · Doom's exposed face in the film"
+query = "Avengers Doomsday Doom unmasked Thor face"
+context = '\b(Thor|Doom|Doomsday|film|movie|Latveria)\b'
+action = '\b(unmask\w*|(?:tears?|rips?|pulls?|removes?|lifts?|takes?)\b.{0,28}\bmask\b|mask (?:comes|came|is|was) off|(?:reveals?|revealed|see|shows?)\b.{0,30}\b(?:face|underneath)\b|(?:face|man) (?:behind|under(?:neath)?) (?:the|his|doom.s) mask)\b'
+exclude = '\b(sdcc|comic[- ]?con|hall h|imagine|stranger|what if)\b'
+
+[[reference]]
+work = "Avengers: Doomsday"
+label = "Doctor Doom in his mask and cloak, movie still"
+source = "https://www.gamesradar.com/entertainment/marvel-movies/avengers-doomsday-ending-explained/"
+image = "https://cdn.mos.cms.futurecdn.net/n42kKwvke7RyFJk3aM9cjD-1920-80.jpg"
+author = "Marvel Studios"
+
+[[reference]]
+work = "Avengers: Doomsday"
+label = "Tony Stark and the Infinity Stones in Avengers Endgame"
+source = "https://www.gamesradar.com/entertainment/marvel-movies/doctor-doom-tony-stark-connection-variant-avengers-doomsday/"
+image = "https://cdn.mos.cms.futurecdn.net/ScsrYCwSQb6jtsPxLdCtX4-1920-80.jpg"
+author = "Marvel Studios"

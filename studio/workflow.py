@@ -37,6 +37,10 @@ def validate(c):
         raise ValueError("Invalid writer or voice")
     if c["visual"] not in (*broll.MODES, "Editorial", "Print", "Diffusion"):
         raise ValueError("Invalid visual style")
+    if not 2 <= c.get("still_seconds", 5) <= 15:
+        raise ValueError("Choose a still duration of 2 to 15 seconds.")
+    if c.get("require_trailer") and c["visual"] not in broll.MODES:
+        raise ValueError("Trailer reviews require Sourced or Library mode.")
     if c["attempts"] < 1 or c["wpm"] < 1:
         raise ValueError("Attempts and words per minute must be positive")
     for service in ("ollama", "diffusion"):

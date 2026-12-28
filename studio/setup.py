@@ -22,6 +22,11 @@ def prepare():
     install(config["voice"])
     if config["writer"] == "extract":
         return
+    writer(config, info, print)
+
+
+def writer(config, info, log):
+    validate(config | {"topic": "Setup"})
     if not shutil.which("ollama"):
         raise RuntimeError("Install Ollama for the local writer, then rerun setup.")
     model = info["model"] if config["model"] == "auto" else config["model"]
@@ -41,7 +46,7 @@ def prepare():
         raise RuntimeError("Start Ollama, then rerun setup.")
     installed = {item["name"] for item in response.json()["models"]}
     if model not in installed:
-        print(f"Downloading {model} with Ollama", flush=True)
+        log(f"Downloading {model} with Ollama")
         with requests.post(
             url + "/api/pull", json={"model": model}, stream=True, timeout=(10, 900)
         ) as response:
@@ -52,10 +57,13 @@ def prepare():
                     status = json.loads(line)
                     if status.get("error"):
                         raise RuntimeError(status["error"])
-                    if status["status"] != progress:
-                        progress = status["status"]
-                        print(progress, flush=True)
-            if progress != "success":
+                    line = status["status"]
+                    if status.get("total") and status.get("completed"):
+                        line += f" · {status['completed'] * 100 // status['total']}%"
+                    if line != progress:
+                        progress = line
+                        log(progress)
+            if not progress.startswith("success"):
                 raise RuntimeError("Incomplete Ollama download")
     requests.post(url + "/api/show", json={"model": model}, timeout=30).raise_for_status()
-    print(f"Local writer installed: {model}")
+    log(f"Local writer ready · {model}")

@@ -82,7 +82,7 @@ def index():
         "index.html",
         config=defaults(),
         token=token,
-        voices=VOICES,
+        voices=tuple(v for v in VOICES if v.startswith("supertonic-")) if app.config.get("DESKTOP") else VOICES,
         music_tracks=[p.name for p, _ in music_library.tracks()],
         sizes=RESOLUTIONS,
         machine=hardware(),
@@ -375,7 +375,7 @@ def health():
     return "Fieldnotes"
 
 
-def start():
+def start(page=""):
     address = "http://127.0.0.1:8765"
     # A second launch should reopen the local studio instead of starting another queue.
     try:
@@ -383,10 +383,10 @@ def start():
             session.trust_env = False
             response = session.get(address + "/health", timeout=1, allow_redirects=False)
             if response.status_code == 200 and response.text == "Fieldnotes":
-                webbrowser.open(address)
+                webbrowser.open(address + page)
                 return
     except requests.RequestException:
         pass
     print("Studio running at", address)
-    threading.Timer(1, webbrowser.open, args=[address]).start()
+    threading.Timer(1, webbrowser.open, args=[address + page]).start()
     serve(app, host="127.0.0.1", port=8765)

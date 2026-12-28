@@ -4,7 +4,19 @@ Produce a narrated MP4 from a topic or your own text. The default workflow searc
 
 The studio runs on your computer. There are no paid AI APIs or subscriptions. Internet access is used for initial installation, online research, visual scouting and explicitly requested YouTube uploads. Search providers receive the relevant names or query terms. For private projects, use local text files with **Library** and preinstalled models.
 
-## Windows quick start
+## Windows desktop preview · 0.1.0
+
+Run **Fieldnotes-Setup-x64.exe** on Windows 10 or 11 x64. This preview is unsigned. Verify the file's SHA-256 against the supplied checksum before opening it. It installs under %LOCALAPPDATA%\Fieldnotes for the current user, adds desktop and Start menu shortcuts, and includes Python, Node.js, yt-dlp and the Supertonic runtime. The studio opens in your browser at http://127.0.0.1:8765. Keep the minimized Fieldnotes console open until all processing finishes.
+
+1. Click **Set up full studio** to check FFmpeg, fetch missing video tools and models, prepare Supertonic M1, install CLIP and set up Ollama with a local writer selected for your hardware. Allow up to 10 GB for downloads, plus space for video work. Check the taskbar for Windows installer prompts. The setup page links to the official installers if Windows Package Manager is unavailable.
+2. For a smaller first test choose **Set up video and voice only**. Click **Open studio**, **Load example**, then **Create video** for the two-minute Moon film. This uses the provided script. Return to **Setup & diagnostics** for full topic writing. This preview offers Supertonic M1, M3 and M5. Atlas and Piper remain available in the source installation.
+3. Use **Test YouTube search** in **Setup & diagnostics** to check whether yt-dlp can retrieve metadata on your network. For a media test, enter a topic and click **Scout visuals first**. Search success alone cannot confirm download access. Check a reviewed clip via the import form.
+4. For a first original essay, try two minutes at 1280×720 with **Review script**. The standard writer now follows a central question, develops it through evidence and consequences, and returns to it in the closing chapter. The sleep preset and read-in-order mode keep their own pacing.
+5. Close the console to stop the server. Relaunch from the desktop. If startup fails, check %LOCALAPPDATA%\Fieldnotes\startup.log or setup.log. Individual production logs are in jobs\JOB\execution.log. Close the app before updating. Reinstalling preserves configuration and media. Windows Settings → Apps → Fieldnotes → Uninstall removes app files and keeps projects, settings, model caches and personal assets. Ollama is installed separately.
+
+To build the installer from a clean checkout on Linux, install NSIS 3, uv and Python 3.12 with Pillow. Run python windows/build.py /tmp/fieldnotes-build with a new empty output folder. The build validates a pinned CPython NuGet archive, installs the Windows x64 wheels in windows/requirements.lock and bundles the app with its templates, examples and three voice previews. No local jobs, user assets or credentials are part of the installer. The output directory contains the installer and its SHA-256 checksum.
+
+## Windows quick start from source
 
 Use 64-bit Windows with Python 3.12 x64 and its launcher, a full FFmpeg build including ffprobe and libx264, and a current Ollama installation. A CPU is sufficient for the included demo. Allow several GB for model files plus space for intermediates and output. From PowerShell, install missing prerequisites with Windows Package Manager.
 

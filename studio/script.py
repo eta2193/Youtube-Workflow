@@ -93,6 +93,32 @@ def validate(passages, evidence, target):
     return count
 
 
+def narrative_direction(index, titles):
+    """Give each chapter a purpose without inventing a story outside the evidence."""
+    notes = []
+    if index == 0:
+        notes.append(
+            "Open on one surprising, well-sourced detail or decision. Explain why it matters "
+            "to someone curious about this exact topic. Give an early partial answer."
+        )
+    else:
+        notes.append(
+            "Pick up one consequence from the previous ending. Introduce a fresh example "
+            "that deepens or complicates what we know. Skip introductions and recaps."
+        )
+    if index == len(titles) - 1:
+        notes.append(
+            "End with the clearest answer the evidence allows. Return to the opening idea "
+            "with a detail that changes how we understand it. Leave unresolved facts open."
+        )
+    else:
+        notes.append(
+            f"Resolve this chapter's point before a natural transition toward {titles[index + 1]}. "
+            "Avoid chapter announcements and forced cliffhangers."
+        )
+    return " ".join(notes) + " "
+
+
 def write(folder, config, research, log):
     evidence = research["evidence"]
     budget = round(config["minutes"] * config["wpm"])
@@ -113,6 +139,15 @@ def write(folder, config, research, log):
             "Use natural 12 to 22 word sentences with soft endings. Avoid teasers, dramatic "
             "questions, calls to action, dense lists, graphic detail and instructions to the listener. "
             "Keep all claims and descriptions grounded in the supplied evidence. Never invent sensory details."
+        )
+    else:
+        brief += (
+            " Write a conversational long-form essay for one curious listener. "
+            "Follow a single question through choices, consequences and contrasting examples. "
+            "Alternate short observations with deeper explanations. Use concrete names and actions. "
+            "Avoid generic hooks, repeated rhetorical questions, scene directions and 'look at this'. "
+            "Name the source of a theory and clearly separate interpretation from confirmed events. "
+            "Never invent motives, quotes, leaks or visual details."
         )
     review = next((e for e in evidence if e["text"].startswith("Trailer observations for ")), None)
     if config.get("require_trailer") and review and review not in groups[0]:
@@ -145,18 +180,22 @@ def write(folder, config, research, log):
         if not path.exists():
             schema = chapter_schema(group, target)
             count = schema["passages"]["minItems"]
+            direction = ""
+            if config.get("preset") != "sleep":
+                direction = narrative_direction(i, titles)
+                if any(e["text"].startswith("Trailer observations for ") for e in group):
+                    direction += (
+                        "Never use trailers for filler. Only when the evidence supports criticism, "
+                        "write a self-contained sentence of 14 to 28 words naming the trailer, "
+                        "a concrete device (framing, costume, cut or line) and how it changes meaning. "
+                        "For dialogue critique end that sentence with the exact short quoted line "
+                        "from the evidence. Never invent a shot or quote. "
+                    )
             prompt = (
                 f"{brief} Outline: {titles}. Now write ONLY chapter {i + 1}, {titles[i]}. "
                 f"Continue consistently without repeating earlier material. Previous ending: {history}. "
                 f"Write {target} words total, {count} paragraphs of about {round(target / count)} words each. No headings or notes. "
-                + (
-                    ""
-                    if config.get("preset") == "sleep"
-                    else "Never use trailers for filler. Only when the evidence supports criticism, write a self-contained "
-                    "sentence of 14 to 28 words naming the trailer, a concrete device (framing, costume, cut or line) "
-                    "and how it changes meaning. For dialogue critique end that sentence with the exact short quoted "
-                    "line from the evidence. Never invent a shot or quote. "
-                )
+                + direction
                 + 'Return {"passages":[{"text":"...","sources":[1]}]} using real numeric '
                 f"evidence IDs from the following material for every passage: {group}"
             )

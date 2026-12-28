@@ -52,9 +52,9 @@
 <label>Supertonic {{style|upper}}
 <audio controls preload="none" src="/static/supertonic-{{style}}.mp3"></audio></label>
 {% endfor %}
-<h3>Atlas</h3>
+{% if "atlas" in voices %}<h3>Atlas</h3>
 <audio controls preload="none" aria-label="Atlas narration preview" src="/static/atlas.mp3"></audio>
-<p>Atlas uses a 4.5 GB model. Narration can take several minutes per scene on a CPU.</p>
+<p>Atlas uses a 4.5 GB model. Narration can take several minutes per scene on a CPU.</p>{% endif %}
 <h2>Local setup</h2>
 <p>{{machine.available_gib}} GiB available · {{machine.disk_free_gib}} GiB free disk</p>
 <p>Ollama model <strong>{{machine.model if config.model == "auto" else config.model}}</strong></p>

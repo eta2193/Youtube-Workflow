@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="layout">
+<section>
+<h1>Set up your studio</h1>
+<p>{{machine.available_gib}} GiB memory available · {{machine.disk_free_gib}} GiB free disk · {{machine.model}} recommended</p>
+{% if messages %}
+<article class="panel" aria-live="polite">
+<strong>{{ "Working…" if busy else "Last check" }}</strong>
+{% for line in messages[-5:] %}<p>{{line}}</p>{% endfor %}
+</article>
+{% endif %}
+{% if not busy %}
+{% if ready %}<p><a href="/">Open studio →</a></p>{% endif %}
+<form method="post" class="panel">
+<input type="hidden" name="token" value="{{token}}">
+<h2>Produce from a topic</h2>
+<p>Prepare FFmpeg, Supertonic M1, visual matching and the local Qwen writer. Allow up to 10 GB for downloads and model storage. If needed, Windows Package Manager will open the Ollama installer or Microsoft's Visual C++ installer.</p>
+<button name="mode" value="full">Set up full studio</button>
+<h2>Try a short film first</h2>
+<p>Download just the video tools and voice model, about 520 MB. Choose <strong>Load example</strong> on the next screen to try the two-minute film. You can finish the full setup later.</p>
+<button name="mode" value="basic" class="secondary">Set up video and voice only</button>
+</form>
+{% else %}<p>This page refreshes automatically. Keep the Fieldnotes console open and check your taskbar for installer prompts.</p>{% endif %}
+</section>
+<aside>
+<h2>Check media access</h2>
+<article class="panel">
+<p>Test direct YouTube search from this computer with a sample trailer query. This checks metadata only. Download availability varies by video.</p>
+{% if not busy %}<form method="post"><input type="hidden" name="token" value="{{token}}"><button class="secondary" name="mode" value="youtube">Test YouTube search</button></form>{% endif %}
+</article>
+<h2>On this PC</h2>
+<p>Find your <code>jobs</code>, <code>library</code>, <code>sources</code> and <code>setup.log</code> in</p>
+<code style="overflow-wrap:anywhere">{{root}}</code>
+<p>Close the Fieldnotes console to stop the studio after rendering. Reopen it from your desktop shortcut.</p>
+<details><summary>Installation help</summary>
+<p>If Windows Package Manager is unavailable, use the official installers for <a href="https://ollama.com/download/windows" rel="noreferrer">Ollama</a> or <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe" rel="noreferrer">Visual C++ x64</a>. Reopen Fieldnotes and retry.</p></details>
+</aside></div>
+{% endblock %}

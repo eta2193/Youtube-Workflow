@@ -8,7 +8,7 @@
   {% if busy %}<meta http-equiv="refresh" content="4">{% endif %}
 </head>
 <body>
-<header><nav><a href="/" class="brand"><span class="icon">▶</span> Fieldnotes</a><span>Local video studio</span></nav></header>
+<header><nav><a href="/" class="brand"><span class="icon">▶</span> Fieldnotes</a>{% if desktop_build|default(false) %}<a href="/setup">Setup &amp; diagnostics</a>{% else %}<span>Local video studio</span>{% endif %}</nav></header>
 <main>{% block content %}{% endblock %}</main>
 </body>
 </html>

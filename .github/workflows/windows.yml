@@ -42,6 +42,10 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $build = "$env:RUNNER_TEMP\build"
           $exe = "$build\Fieldnotes-Setup-x64.exe"
+          $version = (Get-Item $exe).VersionInfo.FileVersion
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version-windows-preview") {
+            throw "Installer version $version does not match tag $env:GITHUB_REF_NAME"
+          }
           $hash = (Get-FileHash $exe -Algorithm SHA256).Hash
           if ($hash -ne (Get-Content "$build\Fieldnotes-Setup-x64.sha256").Split(' ')[0]) {
             throw 'Installer checksum mismatch'

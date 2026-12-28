@@ -4,7 +4,7 @@ Unicode true
 !define PRODUCT "Fieldnotes"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Fieldnotes"
 Name "Fieldnotes 0.1.0 · Windows preview"
-OutFile "${BUILD}/Fieldnotes-Setup-x64.exe"
+OutFile "${BUILD}\Fieldnotes-Setup-x64.exe"
 InstallDir "$LOCALAPPDATA\Fieldnotes"
 RequestExecutionLevel user
 SetCompressor /SOLID zlib
@@ -14,8 +14,8 @@ VIAddVersionKey "ProductName" "Fieldnotes"
 VIAddVersionKey "FileDescription" "Fieldnotes video studio installer"
 VIAddVersionKey "FileVersion" "0.1.0"
 VIAddVersionKey "LegalCopyright" "Fieldnotes contributors"
-!define MUI_ICON "${BUILD}/app/Fieldnotes.ico"
-!define MUI_UNICON "${BUILD}/app/Fieldnotes.ico"
+!define MUI_ICON "${BUILD}\app\Fieldnotes.ico"
+!define MUI_UNICON "${BUILD}\app\Fieldnotes.ico"
 !define MUI_WELCOMEPAGE_TITLE "Install Fieldnotes"
 !define MUI_WELCOMEPAGE_TEXT "Create narrated videos on this PC. This preview includes a private Python runtime and installs for your Windows account.$\r$\n$\r$\nOpen Fieldnotes after installation to set up video tools, narration and the optional local writer. Internet access is needed for these downloads.$\r$\n$\r$\nClose any running Fieldnotes session before updating."
 !insertmacro MUI_PAGE_WELCOME
@@ -41,12 +41,12 @@ FunctionEnd
 Section "Fieldnotes"
   SetShellVarContext current
   SetOutPath "$INSTDIR\runtime"
-  File /r "${BUILD}/runtime/*"
+  File /r "${BUILD}\runtime\*"
   SetOutPath "$INSTDIR"
-  File /r /x "config.toml" /x "visuals.toml" /x "__pycache__" "${BUILD}/app/*"
+  File /r /x "config.toml" /x "visuals.toml" /x "__pycache__" "${BUILD}\app\*"
   SetOverwrite off
-  File "${BUILD}/app/config.toml"
-  File "${BUILD}/app/visuals.toml"
+  File "${BUILD}\app\config.toml"
+  File "${BUILD}\app\visuals.toml"
   SetOverwrite on
   CreateDirectory "$INSTDIR\jobs"
   CreateDirectory "$INSTDIR\sources"

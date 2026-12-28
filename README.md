@@ -4,7 +4,19 @@ Produce a narrated MP4 from a topic or your own text. The default workflow searc
 
 The studio runs on your computer. There are no paid AI APIs or subscriptions. Internet access is used for initial installation, online research, visual scouting and explicitly requested YouTube uploads. Search providers receive the relevant names or query terms. For private projects, use local text files with **Library** and preinstalled models.
 
-## Windows desktop preview · 0.1.0
+## Windows desktop preview
+
+[Download Fieldnotes from GitHub Releases](https://github.com/eta2193/Youtube-Workflow/releases). Choose a Windows preview and download both **Fieldnotes-Setup-x64.exe** and **Fieldnotes-Setup-x64.sha256** under Assets. For updates, close the running studio and install the new version over the previous one.
+
+In PowerShell, open the folder containing both files and run this check before installation.
+
+```powershell
+$expected = (Get-Content .\Fieldnotes-Setup-x64.sha256 -TotalCount 1).Split(' ')[0]
+if ((Get-FileHash .\Fieldnotes-Setup-x64.exe -Algorithm SHA256).Hash -ne $expected) {
+    throw 'Checksum mismatch. Do not run this file.'
+}
+Write-Host 'Installer checksum matches.'
+```
 
 Run **Fieldnotes-Setup-x64.exe** on Windows 10 or 11 x64. This preview is unsigned. Verify the file's SHA-256 against the supplied checksum before opening it. It installs under %LOCALAPPDATA%\Fieldnotes for the current user, adds desktop and Start menu shortcuts, and includes Python, Node.js, yt-dlp and the Supertonic runtime. The studio opens in your browser at http://127.0.0.1:8765. Keep the minimized Fieldnotes console open until all processing finishes.
 
@@ -15,6 +27,12 @@ Run **Fieldnotes-Setup-x64.exe** on Windows 10 or 11 x64. This preview is unsign
 5. Close the console to stop the server. Relaunch from the desktop. If startup fails, check %LOCALAPPDATA%\Fieldnotes\startup.log or setup.log. Individual production logs are in jobs\JOB\execution.log. Close the app before updating. Reinstalling preserves configuration and media. Windows Settings → Apps → Fieldnotes → Uninstall removes app files and keeps projects, settings, model caches and personal assets. Ollama is installed separately.
 
 To build the installer from a clean checkout on Linux, install NSIS 3, uv and Python 3.12 with Pillow. Run python windows/build.py /tmp/fieldnotes-build with a new empty output folder. The build validates a pinned CPython NuGet archive, installs the Windows x64 wheels in windows/requirements.lock and bundles the app with its templates, examples and three voice previews. No local jobs, user assets or credentials are part of the installer. The output directory contains the installer and its SHA-256 checksum.
+
+### Maintaining Windows releases
+
+Use [Windows preview](https://github.com/eta2193/Youtube-Workflow/actions/workflows/windows.yml) → **Run workflow** on the intended branch to test a build without publishing. A GitHub-hosted Windows runner silently installs it, checks the desktop shortcut, loads the installed launcher and setup routes, and runs the desktop regression tests. Its temporary artifact expires after seven days.
+
+To publish a new preview, update the version in `windows/setup.nsi` and `windows/launcher.py`, commit the change to main, then push a new tag of the form `vMAJOR.MINOR.PATCH-windows-preview`. A normal push to main never publishes an installer. The tag triggers a fresh build and test. Only the release job has write access. It creates a draft, uploads both files, downloads and compares them byte for byte, then publishes the prerelease. No personal access token is required. If a network failure interrupts a draft, rerun the failed job in Actions. A published version cannot be overwritten by this workflow.
 
 ## Windows quick start from source
 

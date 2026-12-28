@@ -97,7 +97,36 @@ def prepare(folder, config, scenes, log):
     inventory = assets.inventory()
     catalog = [(p, m) for p, m in inventory if cleared(m)]
     if resting:
-        catalog = [(p,m) for p,m in catalog if p.suffix.lower() in assets.IMAGES and not trailers.is_trailer(m)]
+        catalog = [
+            (p, m)
+            for p, m in catalog
+            if p.suffix.lower() in assets.IMAGES and not trailers.is_trailer(m)
+        ]
+    if not resting:
+        # An explicit, unique cue from a reviewed clip can resolve an ambiguous work.
+        for plan in report["plan"]:
+            if not plan.get("text") or plan.get("moment") or trailers.purpose(plan["text"]):
+                continue
+            works = {
+                m["work"]
+                for path, m in catalog
+                if m.get("cue")
+                and m.get("work")
+                and path.suffix.lower() in assets.VIDEOS
+                and not trailers.is_trailer(m)
+                and not m.get("unverified")
+                and not m.get("moment")
+                and matches_cue(plan["text"], m["cue"])
+            }
+            if len(works) == 1 and plan["work"] not in works:
+                item = next((w for w in report["works"] if w["name"] in works), None)
+                if item:
+                    plan.update(
+                        characters.intent(item.get("cast", {}), plan["text"]),
+                        work=item["name"],
+                        choices=[],
+                        explicit=True,
+                    )
     existing = {m.get("candidate") for _, m in inventory}
     wanted = Counter(p["work"] for p in report["plan"])
     for item in report["works"]:
@@ -114,7 +143,11 @@ def prepare(folder, config, scenes, log):
         candidates.sort(key=lambda c: (c["kind"] != "footage", c["id"] not in priority))
         clips = sum(m.get("kind") == "footage" and matches(item, p, m) for p, m in catalog)
         for c in candidates:
-            if count >= max(6, 2 * wanted[name]) and c["id"] not in priority and c["kind"] != "footage":
+            if (
+                count >= max(6, 2 * wanted[name])
+                and c["id"] not in priority
+                and c["kind"] != "footage"
+            ):
                 break
             if c["kind"] == "footage":
                 if resting:
@@ -177,7 +210,11 @@ def build_index(report, catalog, config, log):
             if model:
                 start = window["offset"]
                 a = math.ceil(start * moments.RATE)
-                b = math.ceil((start + window["limit"] / config["fps"]) * moments.RATE) if video else 1
+                b = (
+                    math.ceil((start + window["limit"] / config["fps"]) * moments.RATE)
+                    if video
+                    else 1
+                )
                 subset = vectors[a:b]
                 if not len(subset):
                     continue
@@ -287,6 +324,7 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
             else:
                 semantic = matrix @ model.query(f"{name}. {line}")
         ranked = []
+        speech = []
         reason = None if resting else trailers.purpose(line)
         bound = scene.get("dialogue")
         required = plan.get("moment")
@@ -336,6 +374,29 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
                 set(sample).intersection(plan.get("characters", []))
                 for sample in row.get("evidence", {}).get(name, [])
             )
+            if credit.get("kind") == "promo":
+                # A title match alone is insufficient. Avoid spending every excerpt on the opener.
+                details = (
+                    scout.words(" ".join(credit["tags"]))
+                    - scout.words(name)
+                    - {
+                        "marvel",
+                        "studios",
+                        "movie",
+                        "film",
+                        "scene",
+                        "official",
+                        "clip",
+                        "video",
+                        "gif",
+                    }
+                )
+                if (
+                    not row["limit"]
+                    or row["limit"] < fps
+                    or not (credit.get("cue") or has_character or tags & details)
+                ):
+                    continue
             cue_words = tags & row["cue_terms"]
             quote = trailers.QUOTE.search(line) if trailer else None
             exact = bool(quote and trailers.words(quote[1]) == trailers.words(row.get("cue", "")))
@@ -370,6 +431,22 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
             if row["limit"]:
                 sound = clip_audio.mode(config, line, row["credit"], row["has_audio"])
                 points += 2 + min(row["limit"] / fps, 4) * 0.6
+                if sound == "speech":
+                    start, end = credit["window"]
+                    length = math.floor((end - start) * fps + 1e-6)
+                    if (end - start) * fps > row["limit"] + 1:
+                        raise CoverageError(
+                            f"Speech crosses a detected cut in {row['asset']}. Review its interval."
+                        )
+                    if (
+                        not reason
+                        and not bound
+                        and row["offset"] == start
+                        and fps * 0.75 <= length <= min(row["limit"], fps * 5)
+                        and not used_ranges.get(row["asset"])
+                    ):
+                        speech.append((points, row, length))
+                    continue
                 if sound != "mute":
                     points += 6
                 if tags & MOTION_WORDS:
@@ -386,11 +463,41 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
         shots = []
         covered = set()
         targets = plan.get("characters", [])
-        while left > 0:
+        pause = scene.get("pause")
+        if estimate and speech:
+            _, row, length = max(speech, key=lambda option: option[0])
+            pause = scene["pause"] = {
+                "asset": row["asset"],
+                "offset": row["offset"],
+                "frames": length,
+            }
+        if pause and not estimate:
+            left -= pause["frames"]
+            if left <= 0:
+                raise CoverageError("No time for narration before speech.")
+        while left > 0 or pause:
+            if left == 0:
+                selected = next(
+                    (
+                        r
+                        for _, r, n in speech
+                        if pause == {"asset": r["asset"], "offset": r["offset"], "frames": n}
+                    ),
+                    None,
+                )
+                if not selected:
+                    raise CoverageError("Reviewed speech changed. Restart narration.")
+                ranked = [(0, selected | {"limit": pause["frames"]})]
+                left = pause["frames"]
+                pause = None
             choices = []
             for points, row in ranked:
                 trailer = trailers.is_trailer(row["credit"])
                 if (shots and trailer) or (not shots and bound and not trailer):
+                    continue
+                if row["credit"].get("kind") == "promo" and (
+                    shots or used_ranges.get(row["asset"]) or left < fps
+                ):
                     continue
                 key = (row["asset"], row["offset"])
                 if uses[key] >= (1 if row["limit"] is not None else 2):
@@ -461,7 +568,14 @@ def allocate(folder, config, scenes, report, catalog, log, estimate=False):
                 "transition": scene["transition"] if not shots else "cut",
                 "motion": scene["motion"],
             }
-            if not resting and not row["limit"] and not shots and i and i % 3 == 0 and length >= 3 * fps:
+            if (
+                not resting
+                and not row["limit"]
+                and not shots
+                and i
+                and i % 3 == 0
+                and length >= 3 * fps
+            ):
                 shot["transition"] = "fade"
             if trailers.is_trailer(row["credit"]):
                 key = row["credit"]["source"], row["credit"]["edition"]

@@ -1,7 +1,10 @@
-"""Select and mix only explicitly cleared, music-free location sound or effects."""
+"""Select and mix only explicitly cleared, music-free speech, location sound or effects."""
 
 import re
 import subprocess
+import wave
+
+import numpy as np
 
 from .common import ROOT
 
@@ -16,7 +19,7 @@ RATE = 48000
 
 
 def mode(config, line, credit, has_audio):
-    from .broll import cleared
+    from .broll import cleared, matches_cue
     from .trailers import is_trailer
 
     audio = credit.get("audio")
@@ -27,14 +30,24 @@ def mode(config, line, credit, has_audio):
         or not isinstance(audio, dict)
         or audio.get("approved") is not True
         or audio.get("music_free") is not True
-        or audio.get("kind") not in ("effects", "ambience")
+        or audio.get("kind") not in ("effects", "ambience", "speech")
         or not cleared(audio)
         or not cleared(credit)
-        or not LISTEN.search(line)
         or MUTE.search(line)
     ):
         return "mute"
-    return audio["kind"]
+    if audio["kind"] == "speech":
+        if (
+            audio.get("speech_only") is True
+            and credit.get("approved") is True
+            and not credit.get("unverified")
+            and credit.get("window")
+            and credit.get("cue")
+            and matches_cue(line, credit["cue"])
+        ):
+            return "speech"
+        return "mute"
+    return audio["kind"] if LISTEN.search(line) else "mute"
 
 
 def audible(shots):
@@ -59,7 +72,11 @@ def bed(folder, config, scenes):
                 if not 0 < seconds <= 5 or shot["offset"] < 0:
                     raise ValueError("Invalid sound excerpt")
                 length = round(frame * RATE / fps) - start
-                fade = min(0.12, seconds / 3)
+                speech = shot["clip_audio"] == "speech"
+                if speech:
+                    validate_pause(scene, shot, fps)
+                target = "I=-17:TP=-2" if speech else "I=-28:TP=-8"
+                fade = 0.015 if speech else min(0.12, seconds / 3)
                 result = subprocess.run(
                     [
                         "ffmpeg",
@@ -80,7 +97,7 @@ def bed(folder, config, scenes):
                         "-ar",
                         str(RATE),
                         "-af",
-                        f"loudnorm=I=-28:TP=-8:LRA=7,afade=t=in:d={fade},afade=t=out:st={seconds - fade}:d={fade}",
+                        f"loudnorm={target}:LRA=7,afade=t=in:d={fade},afade=t=out:st={seconds - fade}:d={fade}",
                         "-f",
                         "s16le",
                         "-",
@@ -94,7 +111,63 @@ def bed(folder, config, scenes):
                     )
                 if len(result.stdout) < max(2, (length - RATE // 10) * 2):
                     raise ValueError(f"Truncated sound excerpt in {shot['asset']}")
+                if speech and np.std(np.frombuffer(result.stdout, dtype="<i2")) < 30:
+                    raise ValueError("Silent speech excerpt. Check the selected interval.")
                 out.seek(start * 2)
                 out.write(result.stdout[: length * 2])
         out.truncate(round(frame * RATE / fps) * 2)
     return path
+
+
+def validate_pause(scene, shot, fps):
+    start, end = shot["credit"]["window"]
+    if (
+        scene["shots"][-1] is not shot
+        or shot["offset"] != start
+        or not -1e-6 <= (end - start) * fps - shot["frames"] < 1.00001
+        or scene.get("pause") != {"asset": shot["asset"], "offset": start, "frames": shot["frames"]}
+        or scene.get("dialogue")
+    ):
+        raise ValueError("Speech no longer matches its reserved frames. Retry narration.")
+
+
+def timed_speech(source, scene, fps, rate):
+    """Fit only this narrator passage to its own frames. Never stretch source speech."""
+    pause = scene.get("pause", {})
+    count = round(scene["end"] * rate) - round(scene["start"] * rate)
+    silent = round(pause.get("frames", 0) * rate / fps)
+    active = count - silent
+    if active <= 0 or not 0.70 <= scene["samples"] / active <= 1.35:
+        raise ValueError("Invalid narration timing around source speech.")
+    if pause and scene["shots"][-1].get("clip_audio") != "speech":
+        raise ValueError("Missing reserved speech excerpt. Retry narration.")
+    with wave.open(str(source)) as wav:
+        data = wav.readframes(scene["samples"])
+    if len(data) != active * 2:
+        data = subprocess.run(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-v",
+                "error",
+                "-f",
+                "s16le",
+                "-ar",
+                str(rate),
+                "-ac",
+                "1",
+                "-i",
+                "-",
+                "-af",
+                f"atempo={scene['samples'] / active}",
+                "-f",
+                "s16le",
+                "-",
+            ],
+            input=data,
+            capture_output=True,
+            check=True,
+        ).stdout
+        if abs(len(data) / 2 - active) > rate * 0.1:
+            raise ValueError("Narration retiming failed.")
+    return data[: active * 2].ljust(count * 2, b"\0")

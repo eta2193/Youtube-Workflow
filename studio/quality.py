@@ -4,7 +4,7 @@ import subprocess
 from collections import Counter
 from fractions import Fraction
 
-from . import moments, trailers
+from . import clip_audio, moments, trailers
 from .assets import IMAGES, VIDEOS
 from .common import ROOT, save
 from .narration import inspect_audio
@@ -65,6 +65,13 @@ def inspect_scenes(folder, config, scenes):
             raise ValueError("Sleep mode requires one muted background per group.")
         if sum(shot["frames"] for shot in shots) != scene["frames"]:
             raise ValueError("Shots do not cover narration")
+        speech = [shot for shot in shots if shot.get("clip_audio") == "speech"]
+        if len(speech) != int(bool(scene.get("pause"))):
+            raise ValueError("Speech reservation does not match the edit. Retry narration.")
+        for shot in speech:
+            if clip_audio.mode(config, scene["text"], shot["credit"], True) != "speech":
+                raise ValueError("Unapproved source speech")
+            clip_audio.validate_pause(scene, shot, config["fps"])
         for shot in shots:
             path = ROOT / shot["asset"]
             if shot["frames"] < 1 or shot["transition"] not in transitions:

@@ -339,7 +339,7 @@ def add_leads(config, works, plan, warnings):
 
 
 def ingest(config, meta, stream=None, url="", library=None):
-    """Store a reviewed photo or silent clip. Keep public provenance, never transient CDN queries."""
+    """Store a reviewed photo or clip. Keep public provenance, never transient CDN queries."""
     import io
     import tempfile
     from pathlib import Path
@@ -408,7 +408,28 @@ def ingest(config, meta, stream=None, url="", library=None):
             credit["visual_target"] = meta["label"]
             # A file-wide cast list cannot label every automatic window.
             credit.pop("characters", None)
-        return trailer_import.store_video(credit, stream, url, music_free=meta.get("music_free"))
+        speech = meta.get("speech_only") is True
+        if speech:
+            if (
+                not (stream or url)
+                or not credit.get("cue")
+                or not credit.get("window")
+                or meta.get("music_free") is not True
+                or credit.get("unverified")
+            ):
+                raise ValueError(
+                    "Speech needs a verified music-free file or direct link, cue and exact interval."
+                )
+            credit["audio"] = {
+                "kind": "speech",
+                "approved": True,
+                "speech_only": True,
+                "license": credit["license"],
+                "music_free": True,
+            }
+        return trailer_import.store_video(
+            credit, stream, url, dialogue=speech, music_free=meta.get("music_free")
+        )
     if meta["kind"] != "photo":
         raise ValueError("Select photo or video.")
     for name, effect in (("focus", "zoom"), ("circle", "circle")):

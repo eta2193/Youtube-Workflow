@@ -132,6 +132,12 @@ python -m studio scout "This is why Sheldon is the way he is" --no-model
 python -m studio make "Moon" --source examples/moon.txt --writer extract --minutes 1 --visual Sourced
 ```
 
+### Pausing narration for original speech
+
+For a verified non-trailer recording, choose **Import a video link or photo** and **Video excerpt**. Supply a local file or direct media link with a music-free first audio track. Enter an exact phrase from the narration, a single continuous 0.75–5 second interval and the usage basis covering both picture and speech. Confirm the music-free source and **Pause narration**. Keep **Source sound** on Auto. Watch-page imports and silent studio GIFs cannot supply this option.
+
+The editor reserves time after the matching narration passage. It plays the reviewed picture and speech together at source speed, then resumes narration. Leave the quoted words out of the narration so they play only once. If the cue or interval changes, restart at narration. Mute all clips suppresses this feature. For trailer dialogue use the separate trailer review flow and its shorter limit.
+
 ### How the studio decides what to show
 
 - [visuals.toml](visuals.toml) contains editable disambiguation profiles. The example profiles connect the two ages of Sheldon to different series and distinguish the Secret Wars comic from film comparisons. Cues such as school, apartment, comic or trailer influence scene ranking. The Moon profile also distinguishes incompatible phases. Put narrow triggers first. For a title without a profile, the local Ollama writer suggests up to five works or concrete search subjects from the title and excerpts. With `--no-model`, verbatim mode or unavailable Ollama, the fallback looks for named TV characters in Wikipedia introductions and otherwise searches by topic. Such lookups can miss aliases, works or exact scenes. A suggested adaptation is a search lead, never evidence of continuity or plot.
@@ -139,6 +145,19 @@ python -m studio make "Moon" --source examples/moon.txt --writer extract --minut
 - Only Commons files identified as public domain, CC0 or CC BY 4.0 with appropriate metadata pass the remote automatic filter. Check the source pages before publishing. A five-second limit confers no rights. Other online material stays in review until authorized. Trailer listings identify official pages. Use the separate trailer importer described below. Approved watch pages can supply video directly when the provider makes an eligible stream available.
 - [CLIP](https://huggingface.co/Xenova/clip-vit-base-patch32) runs locally via ONNX Runtime. The first Sourced run with usable files downloads about 156 MB of pinned models and tokenizer data. Library mode uses cached weights only. If unavailable, the job logs the fallback to metadata. Set `vision = false` to opt out or tune `clip_min` in config.toml. CLIP compares the narration to actual frames. Its scores are relative similarities, so inspect the result before publishing. Cached embeddings live in `.cache/vision/`.
 - The editor ranks cleared assets by work, character evidence, visual similarity, narration cues and prior usage. Multiple shots can cover one narration segment. A framing effect preserves portrait images and comic pages. Credits are included in the description. Long productions may require an expanded library and editing credits to fit YouTube’s description limit.
+
+### Finding short studio clips
+
+Run **Scout visuals first** in Sourced mode. For example, try
+`python -m studio scout "5 things you need to know before watching Avengers Secret Wars in 2027" --no-model`.
+The offline profile separates both comic runs from the related films. Punctuation in titles is optional.
+
+With `video_search` enabled, a work in `visuals.toml` can specify a `publisher` (the GIPHY byline), `match` (required lowercase identifying words) and optionally `searches` (up to four queries). The scout checks both the publisher slug and byline. This is a search filter. It cannot verify ownership, identify a particular theatrical cut or grant rights. Availability depends on public search markup. Other providers continue if that search is unavailable.
+
+1. In **Review matches and permissions**, open the silent clip and check the action, adaptation, embedded text and rights. Use the dedicated trailer importer for trailer or teaser excerpts. Avoid reposts and clips with burned-in captions.
+2. Select clips with the same usage basis together. Add a brief action description or an exact phrase under **Match this clip to narration**. Only label characters visible throughout. Keep the exact phrase empty for reuse across scripts.
+3. Import after review. FFmpeg converts one pass of a landscape GIF to silent H.264, preserving the timing. Exporting at 60 fps does not recover missing frames or detail. The planner requires a specific action or subject match, character evidence or your phrase. It skips sub-second windows and reuses neither an excerpt nor another portion of the same promo in a job.
+4. Reuse the local files in **Library** or **Sourced**. Review the selected times in `clips.json`. A unique reviewed cue can resolve ambiguity among works in the current plan. New restricted material still needs a rights decision.
 
 ### Downloading a clip from a watch page
 
@@ -249,7 +268,7 @@ Write a single English sentence that names the trailer or teaser, identifies a s
 }
 ```
 
-Use `effects` or `ambience`. The declaration must apply to the entire first audio track. Omit the field for mixed soundtracks, dialogue or uncertain rights. The app trusts this declaration and does not separate music or identify speech. It checks English sound cues within a narration scene, gently fades the selected audio at both ends and mixes it below the voice at the output frame times. Selecting **Mute all clips** overrides file permissions. For CLI jobs set `clip_audio = "mute"` or `"auto"` in config.toml.
+For background sound use `effects` or `ambience`. The declaration must apply to the entire first audio track. Omit the field for mixed soundtracks, dialogue or uncertain rights. The app trusts this declaration and does not separate music or identify speech. It checks English sound cues within a narration scene, gently fades the selected audio at both ends and mixes it below the voice at the output frame times. Selecting **Mute all clips** overrides file permissions. For CLI jobs set `clip_audio = "mute"` or `"auto"` in config.toml.
 
 ### Character-aware shots
 

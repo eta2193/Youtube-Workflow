@@ -160,7 +160,7 @@ def references():
                     for k in ("work", "moment", "source", "kind", "cue", "license", "label")
                 }
                 meta["origin"] = "social"
-                for key in ("music_free", "approved", "unverified", "push"):
+                for key in ("music_free", "approved", "unverified", "push", "speech_only"):
                     meta[key] = fields.get(key) == "on"
                 meta["characters"] = [
                     n.strip() for n in fields.get("characters", "").split(",") if n.strip()
@@ -297,12 +297,23 @@ def source_review(name):
                 i in index and index[i]["image"] and index[i]["kind"] != "footage" for i in selected
             )
         ):
-            abort(400, "Select images and record your permission or license.")
+            abort(400, "Select media and record your permission or license.")
         config = read(folder / "config.json")
         try:
             for key in set(selected):
                 candidate = index[key]
                 path = scout.acquire(config, candidate, assets.LIBRARY, basis)
+                if candidate["kind"] == "promo":
+                    cue = request.form.get("cue-" + key, "").strip()[:200]
+                    details = request.form.get("details-" + key, "").strip()[:300]
+                    if cue or details:
+                        sidecar = path.with_suffix(".mp4.json")
+                        credit = read(sidecar)
+                        if cue:
+                            credit["cue"] = cue
+                        if details and details not in credit["tags"]:
+                            credit["tags"].append(details)
+                        save(sidecar, credit)
                 labels = request.form.getlist("cast-" + key)
                 if labels:
                     allowed = next(
@@ -312,7 +323,7 @@ def source_review(name):
                         abort(400, "Unknown character")
                     sidecar = path.with_suffix(path.suffix + ".json")
                     save(sidecar, read(sidecar) | {"characters": labels})
-        except (OSError, ValueError, requests.RequestException) as exc:
+        except (OSError, ValueError, RuntimeError, requests.RequestException) as exc:
             abort(400, f"Import failed: {exc}")
         return redirect(url_for("source_review", name=name))
     imported = {m.get("candidate") for _, m in assets.inventory()}

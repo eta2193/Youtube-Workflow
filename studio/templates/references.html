@@ -15,10 +15,11 @@
 {% if hint %}<p class="wide">{{hint}}</p>{% endif %}
 {% for image in media_urls %}<p class="wide"><a target="_blank" rel="noreferrer" href="{{image}}">Inspect {{ "clip" if video_url(image) else "photo" }} {{loop.index}}</a> · <button type="button" class="secondary" data-image="{{image}}" data-type="{{ 'footage' if video_url(image) else 'photo' }}">Use this link</button></p>{% endfor %}
 <small class="wide">Public previews can be thumbnails or profile pictures. Inspect the file. When a site requires login or blocks access, supply a file you can use.</small>
-<label>Media<select name="kind"><option value="photo">Still photo</option><option value="footage" {% if fields.kind=="footage" %}selected{% endif %}>Video excerpt · muted</option></select></label>
+<label>Media<select name="kind"><option value="photo">Still photo</option><option value="footage" {% if fields.kind=="footage" %}selected{% endif %}>Video excerpt · muted by default</option></select></label>
 <label>File<input type="file" name="media" accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,.mkv,.webm"></label>
 <label class="wide">Or direct image or video URL<input name="download" id="download" type="url" value="{{fields.download}}"></label>
 <label class="wide"><input type="checkbox" name="music_free"> I verified the source contains no music. Allow a combined file if a separate video stream is unavailable. Required for direct video downloads.</label>
+<label class="wide"><input type="checkbox" name="speech_only"> Pause narration after the matching passage and play this excerpt. I verified speech only and the rights record covers its audio. Requires a file or direct link, exact cue, start and end, music-free confirmation and automatic clip audio. For trailers use the trailer importer.</label>
 <label class="wide">What is actually visible?<input required name="label" value="{{fields.label}}" maxlength="300"></label>
 <label>Visible characters, comma separated<input name="characters" value="{{fields.characters}}"></label>
 <label>Only use for this exact narration phrase (optional)<input name="cue" value="{{fields.cue}}" maxlength="200"></label>

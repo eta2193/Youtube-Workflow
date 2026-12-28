@@ -1,6 +1,54 @@
 # Optional corrections for ambiguous topics. Any trigger group must match in full.
 # The local planner handles titles without a matching profile.
 [[profile]]
+triggers = ["Avengers Secret Wars", "Secret Wars 2027"]
+[[profile.work]]
+name = "Avengers: Doomsday"
+kind = "film"
+ensemble = "marvel"
+publisher = "Marvel Studios"
+searches = ["avengers doomsday", "doctor doom"]
+match = ["doomsday"]
+cues = "doomsday movie cinema screen live action downey mcu footage avengers victor"
+[[profile.work]]
+name = "Secret Wars"
+kind = "comic"
+cues = "original 1984 shooter beyonder toy battleworld spider costume"
+pages = ["Beyonder", "Battleworld"]
+[[profile.work]]
+name = "Secret Wars (2015 comic book)"
+kind = "comic"
+ensemble = "marvel"
+cues = "2015 hickman ribic god emperor battleworld comic incursions panel"
+pages = ["Doctor Doom", "Mister Fantastic"]
+[[profile.work]]
+name = "The Fantastic Four: First Steps"
+kind = "film"
+ensemble = "marvel"
+publisher = "Marvel Studios"
+searches = ["fantastic four first steps", "reed richards"]
+match = ["fantastic", "four"]
+cues = "fantastic four richards reed science scientist first steps family"
+[[profile.work]]
+name = "Doctor Strange in the Multiverse of Madness"
+kind = "film"
+publisher = "Marvel Studios"
+searches = ["multiverse of madness"]
+match = ["strange", "multiverse"]
+cues = "strange multiverse madness illuminati chavez incursion"
+[[profile.work]]
+name = "Avengers: Infinity War"
+kind = "film"
+publisher = "Marvel Studios"
+match = ["infinity", "war"]
+cues = "thanos infinity stones snap titan wakanda"
+[[profile.work]]
+name = "Avengers: Endgame"
+kind = "film"
+ensemble = "marvel"
+cues = "endgame stark tony steve rogers assemble"
+
+[[profile]]
 triggers = ["Sheldon"]
 exclude = ["Sidney", "Silver"]
 [[profile.work]]
@@ -34,6 +82,9 @@ triggers = ["Avengers Doomsday", "Doom Stark", "Doom Iron Man", "Doom Downey", "
 name = "Avengers: Doomsday"
 kind = "film"
 ensemble = "marvel"
+publisher = "Marvel Studios"
+searches = ["avengers doomsday", "doctor doom"]
+match = ["doomsday"]
 cues = "avengers trailer doomsday movie cinema film screen live action downey mcu footage"
 
 [[profile]]

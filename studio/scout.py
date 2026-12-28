@@ -175,10 +175,12 @@ def affinity(scene, item):
     line = words(scene["text"])
     head = words(scene["title"])
     hints = words(item["name"] + " " + item["cues"])
+    normalized = " ".join(re.findall(r"\w+", scene["text"].casefold()))
+    name = " ".join(re.findall(r"\w+", item["name"].casefold()))
     return (
         3 * len(line & hints)
         + len(head & hints)
-        + 6 * int(item["name"].casefold() in scene["text"].casefold())
+        + 6 * int(bool(name) and f" {name} " in f" {normalized} ")
     )
 
 
@@ -198,7 +200,11 @@ def request(config, url, retry=True, **params):
             time.sleep(3)
             return request(config, url, False, **params)
         response.raise_for_status()
-        data = response.text if url.startswith("https://movies.disney.com/") else response.json()
+        data = (
+            response.text
+            if url.startswith(("https://movies.disney.com/", "https://giphy.com/search/"))
+            else response.json()
+        )
     if isinstance(data, dict) and "error" in data:
         if retry and "busy" in str(data["error"]):
             time.sleep(2)
@@ -425,7 +431,7 @@ def discover(folder, config, scenes, log=print):
     fingerprint = hashlib.sha256(
         repr(
             (
-                "scout-v9",
+                "scout-v11",
                 config.get("video_search", False),
                 config.get("social_search", True),
                 config.get("stock_video", False),
@@ -460,7 +466,9 @@ def discover(folder, config, scenes, log=print):
             try:
                 # Scale broad Commons searches to the storyboard while keeping previews small.
                 pages = min(12, max(1, (len(scenes) + 17) // 18))
-                results = commons(config, item, pages) if source == commons else source(config, item)
+                results = (
+                    commons(config, item, pages) if source == commons else source(config, item)
+                )
                 for c in results:
                     if c["kind"] == "trailer" or safe(c["image"]):
                         found.append(c)
@@ -468,6 +476,13 @@ def discover(folder, config, scenes, log=print):
                 warnings.append(f"{item['name']} · {source.__name__}: {str(e)[:180]}")
             if any(c["image"] for c in found):
                 break
+        if item.get("publisher") and config.get("video_search"):
+            from . import promos
+
+            try:
+                found.extend(promos.discover(config, item))
+            except (requests.RequestException, ValueError, KeyError) as e:
+                warnings.append(f"Studio clips {item['name']}: {str(e)[:140]}")
         if provider == commons:
             if config.get("stock_video"):
                 try:
@@ -581,7 +596,11 @@ def discover(folder, config, scenes, log=print):
 
 
 def acquire(config, c, library, basis=""):
-    """Only curated Commons metadata or an explicit, per-image rights record permits import."""
+    """Require curated Commons metadata or an explicit, per-asset rights record."""
+    if c["kind"] == "promo":
+        from . import promos
+
+        return promos.acquire(config, c, library, basis)
     if c.get("reference"):
         if c.get("social"):
             raise ValueError("Inspect social media through the photo and clip form.")

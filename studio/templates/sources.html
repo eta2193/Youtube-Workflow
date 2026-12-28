@@ -80,22 +80,28 @@
 <div class="step" id="c{{c.id}}">
 {% if c.id in choices %}<strong>Scene suggestion · </strong>{% endif %}
 <a href="{{c.source}}" target="_blank" rel="noreferrer">Source</a> ·
-<a href="{{c.image}}" target="_blank" rel="noreferrer">View {{'footage' if c.kind=='footage' else 'image'}}</a> · {{c.label}}
+<a href="{{c.image}}" target="_blank" rel="noreferrer">View {{'silent studio clip' if c.kind=='promo' else 'footage' if c.kind=='footage' else 'image'}}</a> · {{c.label}}
 {% if c.id in imported %}<strong> · In library</strong>
 {% elif c.social %} · <a href="{{url_for('references',job=name,work=item.name,source=c.source,download=c.image,moment=c.moment,kind=c.kind,unverified=1)}}">Review social media</a>
 {% elif c.status=='open' %} · {{c.license}} · eligible for automatic import
 {% else %}<label><input type="checkbox" name="item" value="{{c.id}}"> Select for rights review</label>
+{% if c.kind == "promo" %}
+<details><summary>Match this clip to narration</summary>
+<label>Visible action or subject<input name="details-{{c.id}}" maxlength="300" placeholder="Silver mask, green hood, arms open"></label>
+<label>Restrict to an exact narration phrase (optional)<input name="cue-{{c.id}}" maxlength="200"></label>
+<small>Check the source for captions and confirm the adaptation. Use the trailer importer for any trailer material.</small></details>
+{% endif %}
 {% if item.cast %}<details><summary>Label visible characters (optional)</summary>
 {% for who in item.cast %}<label><input type="checkbox" name="cast-{{c.id}}" value="{{who}}">{{who}}</label>{% endfor %}
-<small>A single label on a solo image makes it a visual reference for this work.</small></details>{% endif %}
+<small>{% if c.kind == "promo" %}Only label characters visible throughout the excerpt.{% else %}A single label on a solo image makes it a visual reference for this work.{% endif %}</small></details>{% endif %}
 {% endif %}
 </div>{% endfor %}
 {% endfor %}
 {% if data.candidates %}
-<h2>Import selected images</h2>
-<p>Record only the rights information needed for public credits. Each selected image will be reusable for future jobs. Return to the production and resume when ready.</p>
+<h2>Import selected images and silent clips</h2>
+<p>Record only the rights information needed for public credits. Each selected item will be reusable for future jobs. Return to the production and resume when ready.</p>
 <label>Public license or permission record<input name="basis" required maxlength="400"></label>
-<label><input type="checkbox" name="confirm" required> I checked the depicted moments and have rights to download, edit and publish each selected image for this use.</label>
+<label><input type="checkbox" name="confirm" required> I checked the depicted moments and have rights to download, edit and publish each selected item for this use.</label>
 <button>Import to library</button>
 {% endif %}
 </form>

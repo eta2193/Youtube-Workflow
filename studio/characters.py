@@ -54,7 +54,9 @@ def intent(cast, text):
 def annotated(row, cast):
     """An episode synopsis, title, tags or collection cannot assert who is on screen."""
     meta = row["credit"]
-    if row["limit"] is None or (meta.get("window") and "characters" in meta):
+    if row["limit"] is None or (
+        (meta.get("window") or meta.get("kind") == "promo") and "characters" in meta
+    ):
         labels = meta.get("characters")
     else:
         labels = meta.get("character_windows", {}).get(str(row.get("anchor", row["offset"])))

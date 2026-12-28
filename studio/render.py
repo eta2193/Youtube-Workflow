@@ -346,6 +346,7 @@ def assemble(folder, config, scenes, manifest, size, log):
     resting = config.get("preset") == "sleep"
     if resting and (abs(tempo - 1) > 0.03 or sound):
         raise ValueError("Sleep timing or sound changed. Restart narration.")
+    timed = any(scene.get("pause") for scene in scenes)
     wav = folder / "speech.wav"
     with wave.open(str(wav), "wb") as out:
         out.setparams((1, 2, rate, 0, "NONE", ""))
@@ -353,11 +354,15 @@ def assemble(folder, config, scenes, manifest, size, log):
             path = folder / scene["audio"]
             if inspect_audio(path, rate) != scene["samples"]:
                 raise ValueError("Speech length changed. Retry narration.")
-            with wave.open(str(path)) as source:
-                out.writeframesraw(source.readframes(scene["samples"]))
+            if timed:
+                out.writeframesraw(clip_audio.timed_speech(path, scene, fps, rate))
+            else:
+                with wave.open(str(path)) as source:
+                    out.writeframesraw(source.readframes(scene["samples"]))
     tmp = folder / "final.partial.mp4"
     log("Normalizing speech and muxing video and audio")
-    speech = f"atempo={tempo},loudnorm=I=-16:TP=-1.5:LRA=9,aresample=48000,apad,atrim=duration={duration}"
+    retime = "" if timed else f"atempo={tempo},"
+    speech = f"{retime}loudnorm=I=-16:TP=-1.5:LRA=9,aresample=48000,apad,atrim=duration={duration}"
     if resting:
         dual_mono = "true" if config["sleep_music"] != "off" else "false"
         speech = (

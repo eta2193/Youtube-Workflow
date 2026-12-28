@@ -55,6 +55,8 @@ def narrate(folder, config, scenes, log):
     total = 0
     for i, scene in enumerate(scenes):
         cue = trailers.dialogue(config, scene, planned[i]["shots"][0]) if planned else None
+        if planned and planned[i].get("pause"):
+            scene["pause"] = planned[i]["pause"]
         line = cue["lead"] if cue else scene["text"]
         key = hashlib.sha256((config["voice"] + "|" + line).encode()).hexdigest()
         path = cache / (key + ".wav")
@@ -101,21 +103,32 @@ def narrate(folder, config, scenes, log):
         total += frames
         if config["voice"] == "atlas" or i % 10 == 0:
             log(f"Speech {i + 1}/{len(scenes)}")
-    seconds = config["minutes"] * 60
+    seconds = speaking_time(config, scenes)
     tempo = total / rate / seconds
     if not 0.75 <= tempo <= 1.30:
         raise TimingError(total / rate, seconds, config["wpm"])
     return align(config, scenes, total, rate, log)
 
 
+def speaking_time(config, scenes):
+    seconds = (
+        config["minutes"] * 60
+        - sum(s.get("pause", {}).get("frames", 0) for s in scenes) / config["fps"]
+    )
+    if seconds <= 0:
+        raise ValueError("Clip speech exceeds the target duration.")
+    return seconds
+
+
 def align(config, scenes, total, rate, log):
-    seconds = config["minutes"] * 60
+    seconds = speaking_time(config, scenes)
     tempo = total / rate / seconds
     fps = config["fps"]
-    elapsed = frame = 0
+    elapsed = frame = reserved = 0
     for scene in scenes:
         elapsed += scene["samples"]
-        end = round(elapsed * seconds * fps / total)
+        reserved += scene.get("pause", {}).get("frames", 0)
+        end = round(elapsed * seconds * fps / total) + reserved
         scene.update(start=frame / fps, frames=end - frame, end=end / fps)
         frame = end
     log(f"Natural duration {total / rate:.1f}s, tempo {tempo:.3f}")

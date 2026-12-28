@@ -28,6 +28,14 @@ Run **Fieldnotes-Setup-x64.exe** on Windows 10 or 11 x64. This preview is unsign
 
 To build the installer from a clean checkout on Linux, install NSIS 3, uv and Python 3.12 with Pillow. Run python windows/build.py /tmp/fieldnotes-build with a new empty output folder. The build validates a pinned CPython NuGet archive, installs the Windows x64 wheels in windows/requirements.lock and bundles the app with its templates, examples and three voice previews. No local jobs, user assets or credentials are part of the installer. The output directory contains the installer and its SHA-256 checksum.
 
+### Repairing a stopped writer or a missing model
+
+In **Setup & diagnostics**, select **Repair Ollama** to check the local service and prepare the model recommended for current memory. This skips the other setup downloads. The Windows package manager may offer to install Ollama if both the service and executable are absent.
+
+If a production already failed, open it and choose **Last checkpoint → Resume or retry**. Fieldnotes retries with the exact model saved in that job, even when the current recommendation has changed. A refused connection starts the installed Ollama server on loopback. An Ollama response identifying a missing model triggers a check of the installed models and, when necessary, a download of the requested standard Qwen variant (up to 5 GB). Fieldnotes checks it with Ollama before trying the original request again. Custom models must be prepared separately. Existing scripts and **Read source in order** need no model download.
+
+If startup fails, check `ollama-server.log` in the Fieldnotes folder. If you see an HTTP 404 without an Ollama model error, confirm that `http://127.0.0.1:11434/api/tags` returns an Ollama model list. A different local service or incorrect port requires a separate fix.
+
 ### Maintaining Windows releases
 
 Use [Windows preview](https://github.com/eta2193/Youtube-Workflow/actions/workflows/windows.yml) → **Run workflow** on the intended branch to test a build without publishing. A GitHub-hosted Windows runner silently installs it, checks the desktop shortcut, loads the installed launcher and setup routes, and runs the desktop regression tests. Its temporary artifact expires after seven days.

@@ -24,6 +24,12 @@
 {% else %}<p>This page refreshes automatically. Keep the Fieldnotes console open and check your taskbar for installer prompts.</p>{% endif %}
 </section>
 <aside>
+<h2>Local writer</h2>
+<article class="panel">
+<p>Check Ollama and prepare <strong>{{machine.model}}</strong> for current memory. Install or start Ollama if needed. Existing jobs keep their own model when you resume them.</p>
+{% if not busy %}<form method="post"><input type="hidden" name="token" value="{{token}}"><button name="mode" value="ollama">Repair Ollama</button></form>{% endif %}
+<p>Windows may show an installer prompt. Allow up to 5 GB for a missing model.</p>
+</article>
 <h2>Check media access</h2>
 <article class="panel">
 <p>Test direct YouTube search from this computer with a sample trailer query. This checks metadata only. Download availability varies by video.</p>

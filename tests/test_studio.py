@@ -96,7 +96,7 @@ class StudioTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 script.validate([{"text": text, "sources": sources}], self.material["evidence"], 1)
 
-    @patch("studio.script.requests.post")
+    @patch("studio.ollama.requests.post")
     def test_ollama_structured_chapters_and_cache(self, post):
         self.config.update(writer="ollama", model="fixture", wpm=225, minutes=4)
         entries = [{"id": i, "title": "Tides", "text": "Ocean tides. " * 60} for i in range(1, 9)]

@@ -60,7 +60,7 @@ jobs:
           & "$dir\runtime\python.exe" -E -s -X utf8 "$env:GITHUB_WORKSPACE\windows\smoke.py"
           if ($LASTEXITCODE) { throw 'Desktop smoke test failed' }
           Pop-Location
-          & "$dir\runtime\python.exe" -E -s -X utf8 -m unittest discover -s tests -p test_desktop.py
+          & "$dir\runtime\python.exe" -E -s -X utf8 -m unittest discover -s tests -p 'test_desktop*.py'
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: fieldnotes-x64

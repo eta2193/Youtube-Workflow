@@ -43,6 +43,9 @@ document.querySelectorAll('[data-start]').forEach(link=>link.onclick=()=>{player
 <h2>{{"Queued" if busy and state.status != "running" else state.status|capitalize}}</h2>
 <progress value="{{state.done|length}}" max="{{stages|length}}"></progress>
 {% if error or state.error %}<p class="error">{{error or state.error}}</p>{% endif %}
+{% if desktop_build and state.status == 'failed' and config.writer == 'ollama' and state.stage in ['research','script'] %}
+<p>Resume from the last checkpoint to retry with <strong>{{config.model}}</strong>. Fieldnotes can start Ollama and download a missing standard Qwen model. <a href="/setup">Repair Ollama</a> if it is missing.</p>
+{% endif %}
 {% if state.status == 'review' %}<p>Check the script and its sources. You can edit the job’s script.json before approval.</p>{% endif %}
 {% for line in log %}<p class="log">{{line}}</p>{% endfor %}
 {% endif %}

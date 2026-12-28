@@ -23,7 +23,7 @@ def main():
     from studio import desktop, web
 
     desktop.attach(web.app, web.pool, web.token)
-    print("Fieldnotes 0.1.0  |  Keep this window open while editing or rendering.", flush=True)
+    print("Fieldnotes 0.1.1  |  Keep this window open while editing or rendering.", flush=True)
     web.start("/" if desktop.ready() else "/setup")
 
 

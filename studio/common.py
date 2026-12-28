@@ -63,17 +63,17 @@ def installed_model(config):
     """Prefer an already downloaded Qwen variant that fits today's free memory."""
     import requests
 
+    from . import ollama
+
     proposed = hardware()["model"]
-    sizes = ["qwen2.5:7b", "qwen2.5:1.5b", "qwen2.5:0.5b"]
+    sizes = ollama.BUNDLED
     if config["writer"] == "ollama":
         try:
-            response = requests.get(config["ollama"] + "/api/tags", timeout=3)
-            response.raise_for_status()
-            choices = {m["name"] for m in response.json()["models"]}
+            choices = ollama.installed(config["ollama"])
             for model in sizes[sizes.index(proposed) :]:
                 if model in choices:
                     return model
-        except (requests.RequestException, KeyError, ValueError):
+        except (requests.RequestException, RuntimeError, ValueError):
             pass
     return proposed
 

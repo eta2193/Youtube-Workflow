@@ -31,6 +31,7 @@ def wikipedia(config, log):
             config,
             f"Return a short English Wikipedia search query for: {topic}",
             {"query": {"type": "string"}},
+            log=log,
         )["query"]
     hits = query(list="search", srsearch=topic, srlimit=10)["search"]
     total = 0

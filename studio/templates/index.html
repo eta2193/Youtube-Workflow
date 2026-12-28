@@ -27,6 +27,7 @@
 <label class="wide">Research source<select name="source"><option value="">Search English Wikipedia</option>
 {% for source in sources %}<option>{{source}}</option>{% endfor %}</select></label>
 <label>Script<select name="writer"><option value="ollama">Write with Ollama</option><option value="extract" {% if config.writer=="extract" %}selected{% endif %}>Read source in order</option></select></label>
+<small class="wide">Writing with Ollama can start its local server and download a missing Qwen model (up to 5 GB).</small>
 {% for field,label,options in [('voice','Narrator',voices),('visual','Visual style',['Sourced','Library','Editorial','Print','Diffusion']),('resolution','Resolution',sizes),('automation','Automation',['Automatic','Review script'])] %}
 <label{% if field=="voice" %} data-standard{% endif %}>{{label}}{% if field=='resolution' %} · {{config.fps}} fps{% endif %}<select name="{{field}}">{% for value in options %}<option value="{{value}}"{% if value==config[field] %} selected{% endif %}>{{value.replace("supertonic-m","Supertonic M") if field=="voice" and value.startswith("supertonic-") else "Atlas" if value=="atlas" else value}}</option>{% endfor %}</select></label>
 {% endfor %}

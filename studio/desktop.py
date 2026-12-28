@@ -108,6 +108,14 @@ def prepare(mode, log):
 
     from . import setup, vision, voices
 
+    def repair(info):
+        log("Checking the local writer")
+        setup.writer(defaults(), info, log, install=lambda: winget("Ollama.Ollama", log))
+
+    if mode == "ollama":
+        repair(hardware())
+        return
+
     log("Checking local video tools")
     info = install_tools(log)
     log(info["ffmpeg"].split(" Copyright")[0])
@@ -126,10 +134,7 @@ def prepare(mode, log):
         log("Installing local visual matching · about 160 MB")
         vision.Clip()
         log("Visual matching ready")
-        if not shutil.which("ollama"):
-            winget("Ollama.Ollama", log)
-        log("Preparing the local writer")
-        setup.writer(defaults(), info, log)
+        repair(info)
         save(STATE, state | {"writer": True})
     log("Setup complete. Open the studio to begin.")
 
@@ -170,7 +175,7 @@ def attach(app, pool, token):
                 if busy:
                     abort(409)
                 mode = request.form.get("mode")
-                if mode not in {"basic", "full", "youtube"}:
+                if mode not in {"basic", "full", "youtube", "ollama"}:
                     abort(400)
                 progress.clear()
                 progress.append("Queued behind any active production")

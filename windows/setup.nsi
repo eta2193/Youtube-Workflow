@@ -3,16 +3,16 @@ Unicode true
 !include "x64.nsh"
 !define PRODUCT "Fieldnotes"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Fieldnotes"
-Name "Fieldnotes 0.1.0 · Windows preview"
+Name "Fieldnotes 0.1.1 · Windows preview"
 OutFile "${BUILD}\Fieldnotes-Setup-x64.exe"
 InstallDir "$LOCALAPPDATA\Fieldnotes"
 RequestExecutionLevel user
 SetCompressor /SOLID zlib
 ManifestDPIAware true
-VIProductVersion "0.1.0.0"
+VIProductVersion "0.1.1.0"
 VIAddVersionKey "ProductName" "Fieldnotes"
 VIAddVersionKey "FileDescription" "Fieldnotes video studio installer"
-VIAddVersionKey "FileVersion" "0.1.0"
+VIAddVersionKey "FileVersion" "0.1.1"
 VIAddVersionKey "LegalCopyright" "Fieldnotes contributors"
 !define MUI_ICON "${BUILD}\app\Fieldnotes.ico"
 !define MUI_UNICON "${BUILD}\app\Fieldnotes.ico"
@@ -55,7 +55,7 @@ Section "Fieldnotes"
   CreateShortcut "$SMPROGRAMS\Fieldnotes.lnk" "$INSTDIR\runtime\python.exe" '-E -s -X utf8 "$INSTDIR\Fieldnotes.py"' "$INSTDIR\Fieldnotes.ico" 0 SW_SHOWMINIMIZED
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "Fieldnotes"
-  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "0.1.0"
+  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "0.1.1"
   WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\Fieldnotes.ico"
   WriteRegStr HKCU "${UNKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

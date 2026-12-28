@@ -1,6 +1,7 @@
 import io
 import secrets
 import threading
+import time
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 
@@ -375,18 +376,30 @@ def health():
     return "Fieldnotes"
 
 
-def start(page=""):
-    address = "http://127.0.0.1:8765"
-    # A second launch should reopen the local studio instead of starting another queue.
+def _healthy(address):
     try:
         with requests.Session() as session:
             session.trust_env = False
             response = session.get(address + "/health", timeout=1, allow_redirects=False)
-            if response.status_code == 200 and response.text == "Fieldnotes":
-                webbrowser.open(address + page)
-                return
+            return response.status_code == 200 and response.text == "Fieldnotes"
     except requests.RequestException:
-        pass
-    print("Studio running at", address)
-    threading.Timer(1, webbrowser.open, args=[address + page]).start()
+        return False
+
+
+def _open_when_ready(address, page):
+    for _ in range(60):
+        if _healthy(address):
+            print("Studio running at", address)
+            webbrowser.open(address + page)
+            return
+        time.sleep(0.25)
+    print("Fieldnotes did not respond. Check the console before opening", address + page)
+
+
+def start(page=""):
+    address = "http://127.0.0.1:8765"
+    if _healthy(address):
+        webbrowser.open(address + page)
+        return
+    threading.Thread(target=_open_when_ready, args=(address, page), daemon=True).start()
     serve(app, host="127.0.0.1", port=8765)

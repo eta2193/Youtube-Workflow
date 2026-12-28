@@ -131,7 +131,10 @@ def ingest(meta, stream=None, url=None, srt=None):
     return store_video(credit, stream, url, srt, dialogue, "trailers", meta.get("music_free"))
 
 
-def store_video(credit, stream, url, srt=None, dialogue=False, collection="references", music_free=False):
+def store_video(
+    credit, stream, url, srt=None, dialogue=False, collection="references", music_free=False,
+    *, archive_threshold=None,
+):
     dest = assets.LIBRARY / collection
     dest.mkdir(parents=True, exist_ok=True)
     # Staging outside the scanned library. Ignore all supplied filenames.
@@ -140,8 +143,22 @@ def store_video(credit, stream, url, srt=None, dialogue=False, collection="refer
         if not stream and not url:
             from . import watch
 
-            watch.download(credit["source"], raw, music_free)
-            credit["acquisition"] = "yt-dlp"
+            try:
+                watch.download(credit["source"], raw, music_free)
+                credit["acquisition"] = "yt-dlp"
+            except ValueError as direct:
+                if not credit["source"].startswith("https://www.youtube.com/watch?v="):
+                    raise
+                from . import archive_video
+
+                if not credit.get("window") and archive_threshold is not None:
+                    credit["visual_target"] = credit["tags"][0]
+                    credit["clip_min"] = archive_threshold
+                    credit.pop("characters", None)
+                try:
+                    archive_video.download(credit, raw)
+                except ValueError as fallback:
+                    raise ValueError(f"Direct YouTube download failed. {direct} {fallback}") from None
         else:
             with raw.open("wb") as out:
                 if url:
@@ -226,6 +243,7 @@ def acquire_registered(report, config, log):
                 and m.get("source") == source
                 and m.get("edition") == entry.get("edition")
                 and m.get("work") == entry["work"]
+                and (not m.get("source_window") or m["source_window"] == entry.get("window"))
                 for _, m in assets.inventory()
             ):
                 continue

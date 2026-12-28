@@ -1,6 +1,8 @@
 """Public watch pages, metadata searches and approved downloads via yt-dlp."""
 
+import html
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -94,6 +96,8 @@ def _run(args, timeout, cwd=None):
     if result.returncode:
         # Raw diagnostics can contain credentials and temporary URLs.
         status = re.search(r"(?:HTTP Error|Tunnel connection failed:)\s*(\d{3})", result.stderr)
+        if "Tunnel connection failed: 403" in result.stderr:
+            raise ValueError("Network refused the video host (HTTP 403).")
         if status:
             raise ValueError(f"Video provider returned HTTP {status[1]}.")
         if "requested format" in result.stderr.lower():
@@ -138,6 +142,80 @@ def search(query):
             "label": (item.get("title") or "YouTube video")[:200],
             "author": (item.get("channel") or item.get("uploader") or "")[:120],
         }
+
+
+def api_search(query, key):
+    """Optional official search. The key never goes into the URL, config or cache."""
+    import requests
+
+    params = {"q": query[:160], "part": "snippet", "type": "video", "maxResults": 5}
+    try:
+        with requests.get(
+            "https://www.googleapis.com/youtube/v3/search",
+            params=params,
+            headers={"X-Goog-Api-Key": key},
+            allow_redirects=False,
+            timeout=(6, 12),
+        ) as response:
+            if response.status_code != 200:
+                raise ValueError
+            records = response.json()["items"]
+        rows = []
+        for item in records:
+            video_id = item["id"].get("videoId", "")
+            info = item["snippet"]
+            if not YT_ID.fullmatch(video_id) or info.get("liveBroadcastContent") in (
+                "live",
+                "upcoming",
+            ):
+                continue
+            rows.append(
+                {
+                    "source": "https://www.youtube.com/watch?v=" + video_id,
+                    "label": html.unescape(info["title"])[:200],
+                    "author": html.unescape(info.get("channelTitle", ""))[:120],
+                }
+            )
+        return rows
+    except (requests.RequestException, ValueError, TypeError, KeyError, AttributeError):
+        raise ValueError("YouTube Data API search unavailable.") from None
+
+
+def discover(queries, warnings):
+    """Remember failed providers only for the current scout pass."""
+    from . import archive_video
+
+    direct = archive = True
+    key = os.environ.get("YOUTUBE_DATA_API_KEY")
+    for work, query, event in queries[:14]:
+        records = []
+        if direct:
+            try:
+                records = list(search(query))
+            except (ValueError, OSError) as exc:
+                warnings.append(f"YouTube search · {exc} Trying alternative indexes.")
+                direct = False
+        if not records and key:
+            try:
+                records = api_search(query, key)
+            except ValueError as exc:
+                warnings.append(str(exc))
+                key = None
+        # Search and media access can fail independently. Keep archived choices
+        # alongside live leads, merging provenance when both find the same upload.
+        merged = {row["source"]: row for row in records}
+        if archive:
+            try:
+                for row in archive_video.search(query):
+                    lead = merged.setdefault(row["source"], row)
+                    lead["archive"] = row["archive"]
+            except ValueError as exc:
+                warnings.append(str(exc))
+                archive = False
+        for record in merged.values():
+            yield work, event, record
+        if not any((key, direct, archive)):
+            break
 
 
 def download(url, raw, music_free=False):
@@ -196,7 +274,18 @@ def acquire_registered(report, config, log):
         try:
             url = canonical(entry["source"])
             if any(
-                meta.get("source") == url and meta.get("work") == entry["work"]
+                meta.get("source") == url
+                and meta.get("work") == entry["work"]
+                and (
+                    not meta.get("source_window")
+                    or meta["source_window"] == entry.get("window")
+                    or (
+                        not entry.get("window")
+                        and meta.get("selection_target") == entry.get("label")
+                        and meta.get("cue", "") == entry.get("cue", "")
+                        and meta.get("moment", "") == entry.get("moment", "")
+                    )
+                )
                 for _, meta in assets.inventory()
             ):
                 continue

@@ -169,6 +169,21 @@ On an existing Windows installation, run **setup.cmd** once after updating. It i
 
 The downloader accepts single HTTPS watch links on YouTube, Vimeo, X, Instagram, Reddit, Disney Video and Wikimedia Commons. Access and available formats vary. It downloads a bounded source file once for local shot detection and reuse. Only direct HTTPS video files up to 512 MiB and 15 minutes are eligible. By default it requests a video-only stream. Confirm **music-free** only after verifying the original contains no music. This allows a combined stream and the importer drops its audio. The downloader skips livestreams, protected formats and playlists. A blocked page, missing stream or unavailable provider can leave a required moment unresolved. The job report or log records the failure.
 
+#### When YouTube is unavailable
+
+**Sourced** searches with yt-dlp and looks for matching public YouTube uploads indexed by Internet Archive. The two searches run independently because a watch page can load while its media host is unavailable. The review report links the original upload and any matching archive record. GIF scouting and credits work as before. To disable online video searches, set `video_search = false`. Use **Library** to work entirely from existing assets.
+
+If yt-dlp returns no search results, the optional YouTube Data API can add leads. Set the environment variable `YOUTUBE_DATA_API_KEY` before launching the app to enable it. This uses the Google project's search quota. The key is sent in a request header. Keep it out of project files and Git. Neither archive search nor archive import requires this key. The API provides metadata only.
+
+After you review the source, verify your usage basis covers the copy and approve the import, the studio tries yt-dlp first. If that fails for a YouTube URL, it checks the archive identifier and recorded original URL against the exact video ID. An ID match cannot establish authorship or permission. Check the actual image, edition and uploader.
+
+- **Ordinary footage** can use a marked interval of 0.75–5 seconds. With both times blank, the archive importer compares up to 12 keyframes with the visual description using the installed local CLIP model. It retains one short shot above the configured similarity threshold. Supply a marked interval if vision is off, the model is missing or the result is unsuitable.
+- **Trailer footage** requires a reviewed 1–3 second interval for archive import. Use the trailer form and provide the start and end in seconds. The usual commentary, credit and review rules still apply.
+- **Archive limits** include public, unprotected H.264 MP4 files up to 512 MiB and 15 minutes, with a supported sample index and exact HTTP range responses. The importer reads the index and selected picture packets only. It can take several minutes. Only the silent excerpt is saved. Some uploads have no suitable copy. Use an alternative lead, an approved local file or a GIF if the import fails.
+- **Verification** is available in the asset sidecar. `source` is the original YouTube URL, `link` points to the archive and `source_window` records the selected source interval. The local excerpt starts at zero. The clip report and trailer audit refer to the original timeline. Inspect resolution and motion before publishing, especially for older copies.
+
+#### Reusing reviewed sources
+
 For unattended reuse, **Sourced** checks `library/clip-sources.json` for approved entries matching the planned work, optional moment ID and narration cue. Use the exact work from the report and set `approved` to true after checking the source. This example starts disabled.
 
 ```json

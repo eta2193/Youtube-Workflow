@@ -312,26 +312,38 @@ def add_leads(config, works, plan, warnings):
                         f"{provider} search unavailable for {event['label']}. Use a post link or file."
                     )
     if config.get("video_search", False):
-        queries = [(e["work"], e["query"], e) for e in events[:3]]
+        comics = {w["name"] for w in works if w["kind"] == "comic"}
+        queries = [
+            (e["work"], e["query"] + (" comic" if e["work"] in comics else ""), e)
+            for e in events[:3]
+        ]
         queries.extend(
             (w["name"], w["name"] + " official trailer", None) for w in works if w["kind"] == "film"
         )
-        for work, query, event in queries[:5]:
-            try:
-                for record in watch.search(query):
-                    trailer = bool(trailers.TRAILER.search(record["label"]))
-                    # A trailer search result still needs publisher and shot verification.
-                    if not event and not trailer:
-                        continue
-                    add(work, record, event, social=True)
-                    leads[-1]["kind"] = "trailer_candidate" if trailer else "watch"
-                    if trailer:
-                        leads[-1]["moment"] = ""
-            except (ValueError, OSError) as exc:
-                warnings.append(f"YouTube · {query[:90]} · {exc}")
-                # Don't repeatedly retry a provider that is blocking this job.
-                break
-    unique = list({c["id"]: c for c in leads}.values())
+        # Keep a slot for non-trailer clips even when the work has its own event searches.
+        for item in works:
+            name = item["name"]
+            if item["kind"] in ("film", "series") and not any(q == name for _, q, _ in queries):
+                queries.append((name, name, {"id": ""}))
+        for work, event, record in watch.discover(queries, warnings):
+            trailer = bool(trailers.TRAILER.search(record["label"]))
+            if not event and not trailer:
+                continue
+            add(work, record, event, social=True)
+            leads[-1]["kind"] = "trailer_candidate" if trailer else "watch"
+            if record.get("archive"):
+                leads[-1]["archive"] = record["archive"]
+            if trailer:
+                leads[-1]["moment"] = ""
+    by_id = {}
+    for lead in leads:
+        # A broader work search must not erase an earlier event match.
+        kept = by_id.setdefault(lead["id"], lead)
+        if lead.get("archive"):
+            kept["archive"] = lead["archive"]
+        if lead.get("moment") and not kept.get("moment"):
+            kept["moment"] = lead["moment"]
+    unique = list(by_id.values())
     for p in plan:
         if p.get("moment"):
             p["choices"] = [c["id"] for c in unique if c["moment"] == p["moment"]]
@@ -428,7 +440,8 @@ def ingest(config, meta, stream=None, url="", library=None):
                 "music_free": True,
             }
         return trailer_import.store_video(
-            credit, stream, url, dialogue=speech, music_free=meta.get("music_free")
+            credit, stream, url, dialogue=speech, music_free=meta.get("music_free"),
+            archive_threshold=config.get("clip_min", 0.17) if config.get("vision", True) else None,
         )
     if meta["kind"] != "photo":
         raise ValueError("Select photo or video.")

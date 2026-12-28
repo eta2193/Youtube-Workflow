@@ -75,6 +75,8 @@ def attribution(credit):
     line = f"{source_label(credit)} · {credit['source']} · {credit['license']}"
     if credit.get("author"):
         line += " · " + credit["author"]
+    if credit.get("link"):
+        line += " · " + credit["link"]
     return line
 
 
@@ -225,8 +227,8 @@ def audit(config, scenes):
                 "analysis": talk["text"],
                 "source": attribution(credit),
                 "asset": shot["asset"],
-                "in": shot["offset"],
-                "out": shot["offset"] + shot["frames"] / fps,
+                "in": credit.get("source_window", [0])[0] + shot["offset"],
+                "out": credit.get("source_window", [0])[0] + shot["offset"] + shot["frames"] / fps,
                 "on_screen_credit": label,
                 "audio": "muted",
             }

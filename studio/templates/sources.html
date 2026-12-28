@@ -69,6 +69,7 @@
 {% for c in group if c.kind in ("watch", "trailer_candidate") %}
 <div class="step" id="c{{c.id}}">
 <a href="{{c.source}}" target="_blank" rel="noreferrer">{{c.label}}</a> · {{c.author or "Verify uploader"}}
+{% if c.archive %} · <a href="{{c.archive}}" target="_blank" rel="noreferrer">Archived YouTube copy</a>{% endif %}
 {% if c.kind == "trailer_candidate" %}
 <a href="{{url_for('trailers',work=item.name,source=c.source)}}">Check publisher and import trailer</a>
 {% else %}

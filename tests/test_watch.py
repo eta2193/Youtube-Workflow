@@ -137,7 +137,10 @@ class WatchTest(unittest.TestCase):
             self.assertIn("--skip-download", run.call_args.args[0])
             self.assertEqual(result[0]["source"], PAGE)
         works = [{"name": WORK, "kind": "film"}]
-        with patch.object(watch, "search", return_value=result) as get:
+        with (
+            patch.object(watch, "search", return_value=result) as get,
+            patch("studio.archive_video.search", return_value=[]),
+        ):
             references.add_leads(self.c | {"visual": "Library"}, works, [], [])
             get.assert_not_called()
             _, leads = references.add_leads(self.c, works, [], [])

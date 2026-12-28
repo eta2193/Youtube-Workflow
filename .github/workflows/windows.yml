@@ -1,0 +1,105 @@
+name: Windows preview
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*-windows-preview'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:MAKENSIS = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (!(Test-Path $env:MAKENSIS)) {
+            choco install nsis --version=3.11 -y --no-progress
+            if ($LASTEXITCODE) { throw 'NSIS installation failed' }
+          }
+          python -m pip install pillow==12.3.0 uv==0.13.9
+          if ($LASTEXITCODE) { throw 'Build dependency installation failed' }
+          python windows/build.py "$env:RUNNER_TEMP\build"
+      - name: Test installation, launcher and desktop setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $build = "$env:RUNNER_TEMP\build"
+          $exe = "$build\Fieldnotes-Setup-x64.exe"
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash
+          if ($hash -ne (Get-Content "$build\Fieldnotes-Setup-x64.sha256").Split(' ')[0]) {
+            throw 'Installer checksum mismatch'
+          }
+          $install = Start-Process $exe -ArgumentList '/S' -PassThru -Wait
+          if ($install.ExitCode) { throw "Installer failed with code $($install.ExitCode)" }
+          $dir = "$env:LOCALAPPDATA\Fieldnotes"
+          $shortcut = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Fieldnotes.lnk'
+          $target = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath
+          if ($target -ne "$dir\runtime\python.exe") { throw 'Invalid desktop shortcut' }
+          Push-Location $dir
+          & "$dir\runtime\python.exe" -E -s -X utf8 "$env:GITHUB_WORKSPACE\windows\smoke.py"
+          if ($LASTEXITCODE) { throw 'Desktop smoke test failed' }
+          Pop-Location
+          & "$dir\runtime\python.exe" -E -s -X utf8 -m unittest discover -s tests -p test_desktop.py
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: fieldnotes-x64
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/build/Fieldnotes-Setup-x64.exe
+            ${{ runner.temp }}/build/Fieldnotes-Setup-x64.sha256
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: fieldnotes-x64
+      - name: Verify and publish preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-windows-preview$ ]]
+          exe=Fieldnotes-Setup-x64.exe
+          sums=Fieldnotes-Setup-x64.sha256
+          sha256sum -c "$sums"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          else
+            gh release create "$TAG" --verify-tag --draft --prerelease \
+              --title "Fieldnotes ${TAG%%-windows-preview} · Windows x64 preview" \
+              --notes "Unsigned Windows 10/11 x64 installer. Verify the SHA-256 file before running. Open Fieldnotes and choose **Set up full studio**. Allow several GB for the first model downloads."
+          fi
+          gh release upload "$TAG" "$exe" "$sums" --clobber
+          mkdir check
+          gh release download "$TAG" --dir check --pattern 'Fieldnotes-Setup-x64.*'
+          cmp "$exe" "check/$exe"
+          cmp "$sums" "check/$sums"
+          gh release edit "$TAG" --draft=false --prerelease
